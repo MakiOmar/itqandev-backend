@@ -32,7 +32,7 @@ return [
         'seo' => true,
         'overlays' => true,
         /** Agent audit/apply/proposals/insights (opt-in; independent of content SEO fields). */
-        'promotion' => false,
+        'promotion' => true,
     ],
 
     /*
