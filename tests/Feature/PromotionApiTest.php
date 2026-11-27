@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\BlogPost;
 use App\Models\User;
+use App\Support\ProjectSettingsStore;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class PromotionApiTest extends TestCase
@@ -17,6 +19,14 @@ class PromotionApiTest extends TestCase
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
         config(['features.modules.promotion' => true, 'features.modules.seo' => true]);
+        ProjectSettingsStore::save([
+            'default_locale' => 'en',
+            'site_languages' => [
+                ['code' => 'en', 'label' => 'English', 'native_label' => 'English', 'rtl' => false],
+                ['code' => 'ar', 'label' => 'Arabic', 'native_label' => 'العربية', 'rtl' => true],
+            ],
+        ]);
+        Cache::forget('project-settings');
     }
 
     public function test_promotion_routes_require_module(): void
@@ -116,5 +126,90 @@ class PromotionApiTest extends TestCase
                 'decision' => 'approve',
             ])
             ->assertForbidden();
+    }
+
+    public function test_draft_upsert_stores_secondary_translations(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole('editor');
+        $token = $user->createToken('agent', ['promotion:read', 'promotion:apply'])->plainTextToken;
+
+        $create = $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/v1/promotion/drafts', [
+                'type' => 'blog-post',
+                'title' => 'English Draft',
+                'excerpt' => 'EN excerpt',
+                'content' => '<p>EN body</p>',
+                'content_locale' => 'en',
+                'translations' => [
+                    [
+                        'locale' => 'ar',
+                        'title' => 'مسودة عربية',
+                        'excerpt' => 'مقتطف',
+                        'content' => '<p>محتوى</p>',
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'saved')
+            ->assertJsonPath('data.content_locale', 'en');
+
+        $id = (int) $create->json('data.id');
+        $post = BlogPost::query()->with('translations')->findOrFail($id);
+        $this->assertSame('en', $post->content_locale);
+        $this->assertSame('English Draft', $post->title);
+        $this->assertCount(1, $post->translations);
+        $this->assertSame('ar', $post->translations->first()->locale);
+        $this->assertSame('مسودة عربية', $post->translations->first()->title);
+    }
+
+    public function test_seo_apply_accepts_locales_batch(): void
+    {
+        $user = User::factory()->create();
+        $user->assignRole('editor');
+        $token = $user->createToken('agent', ['promotion:read', 'promotion:apply'])->plainTextToken;
+
+        $post = BlogPost::query()->create([
+            'status' => 'draft',
+            'title' => 'Batch SEO',
+            'slug' => 'batch-seo',
+            'excerpt' => 'Excerpt',
+            'content' => '<p>Body</p>',
+            'featured' => false,
+            'author_id' => $user->id,
+            'content_locale' => 'en',
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer '.$token)
+            ->postJson('/api/v1/promotion/seo/apply', [
+                'type' => 'blog-post',
+                'id' => $post->id,
+                'locales' => [
+                    'en' => [
+                        'meta_title' => 'EN Title',
+                        'meta_description' => 'EN description for search engines.',
+                    ],
+                    'ar' => [
+                        'meta_title' => 'عنوان عربي',
+                        'meta_description' => 'وصف عربي لمحركات البحث.',
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonCount(2, 'data.results');
+
+        $this->assertDatabaseHas('seo_metas', [
+            'seoable_type' => BlogPost::class,
+            'seoable_id' => $post->id,
+            'locale' => 'en',
+            'meta_title' => 'EN Title',
+        ]);
+        $this->assertDatabaseHas('seo_metas', [
+            'seoable_type' => BlogPost::class,
+            'seoable_id' => $post->id,
+            'locale' => 'ar',
+            'meta_title' => 'عنوان عربي',
+        ]);
     }
 }

@@ -49,23 +49,54 @@ class PromotionController extends Controller
         $data = $request->validate([
             'type' => ['required', 'string', Rule::in($this->modelResolver->getSupportedTypes())],
             'id' => ['required', 'integer', 'min:1'],
-            'locale' => ['required', 'string', 'max:16'],
-            'fields' => ['required', 'array'],
+            'locale' => ['required_without:locales', 'nullable', 'string', 'max:16'],
+            'fields' => ['required_without:locales', 'nullable', 'array'],
+            'locales' => ['required_without:locale', 'nullable', 'array', 'min:1'],
             'dry_run' => ['sometimes', 'boolean'],
         ]);
 
-        $result = $this->seoApplyService->apply(
-            $request,
-            $data['type'],
-            (int) $data['id'],
-            $data['locale'],
-            $data['fields'],
-            (bool) ($data['dry_run'] ?? $request->boolean('dry_run')),
-        );
+        $dryRun = (bool) ($data['dry_run'] ?? $request->boolean('dry_run'));
+        $batches = $this->normalizeSeoLocaleBatches($data);
 
-        $status = ($result['status'] ?? '') === 'approval_required' ? 409 : 200;
+        if (count($batches) === 1) {
+            $only = $batches[0];
+            $result = $this->seoApplyService->apply(
+                $request,
+                $data['type'],
+                (int) $data['id'],
+                $only['locale'],
+                $only['fields'],
+                $dryRun,
+            );
+            $status = ($result['status'] ?? '') === 'approval_required' ? 409 : 200;
 
-        return response()->json(['success' => true, 'data' => $result], $status);
+            return response()->json(['success' => true, 'data' => $result], $status);
+        }
+
+        $results = [];
+        $anyApproval = false;
+        foreach ($batches as $batch) {
+            $result = $this->seoApplyService->apply(
+                $request,
+                $data['type'],
+                (int) $data['id'],
+                $batch['locale'],
+                $batch['fields'],
+                $dryRun,
+            );
+            if (($result['status'] ?? '') === 'approval_required') {
+                $anyApproval = true;
+            }
+            $results[] = array_merge(['locale' => $batch['locale']], $result);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'status' => $anyApproval ? 'partial_approval_required' : 'applied',
+                'results' => $results,
+            ],
+        ], $anyApproval ? 409 : 200);
     }
 
     public function upsertDraft(Request $request): JsonResponse
@@ -82,6 +113,15 @@ class PromotionController extends Controller
             'content' => ['nullable', 'string'],
             'description' => ['nullable', 'string'],
             'content_locale' => ['nullable', 'string', 'max:16'],
+            'translations' => ['nullable', 'array'],
+            'translations.*.locale' => ['required', 'string', 'max:16'],
+            'translations.*.title' => ['nullable', 'string', 'max:255'],
+            'translations.*.name' => ['nullable', 'string', 'max:255'],
+            'translations.*.excerpt' => ['nullable', 'string', 'max:1024'],
+            'translations.*.summary' => ['nullable', 'string', 'max:2048'],
+            'translations.*.short_description' => ['nullable', 'string', 'max:512'],
+            'translations.*.content' => ['nullable', 'string'],
+            'translations.*.description' => ['nullable', 'string'],
             'dry_run' => ['sometimes', 'boolean'],
         ]);
 
@@ -105,6 +145,8 @@ class PromotionController extends Controller
 
         $locale = SiteLanguages::normalizeContentLocale($data['content_locale'] ?? null);
         $slug = $data['slug'] ?? Str::slug($data['title']);
+        $translations = $data['translations'] ?? null;
+        unset($data['translations']);
 
         $model = match ($type) {
             'blog-post' => $this->upsertBlogDraft($request, $data, $slug, $locale),
@@ -112,9 +154,20 @@ class PromotionController extends Controller
             'service' => $this->upsertServiceDraft($request, $data, $slug, $locale),
         };
 
+        if (is_array($translations)) {
+            match ($type) {
+                'blog-post' => $this->syncBlogDraftTranslations($model, $translations),
+                'project' => $this->syncProjectDraftTranslations($model, $translations),
+                'service' => $this->syncServiceDraftTranslations($model, $translations),
+            };
+        }
+
+        $model->load('translations');
+
         ActivityLogService::record('promotion.draft_upserted', $model, [
             'type' => $type,
             'id' => $model->getKey(),
+            'translation_locales' => $model->translations->pluck('locale')->values()->all(),
         ], $request);
 
         return response()->json([
@@ -124,6 +177,8 @@ class PromotionController extends Controller
                 'type' => $type,
                 'id' => $model->getKey(),
                 'slug' => $model->slug ?? null,
+                'content_locale' => $model->content_locale ?? $locale,
+                'translations' => $model->translations,
             ],
         ]);
     }
@@ -363,6 +418,189 @@ class PromotionController extends Controller
         }
 
         return $candidate;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return list<array{locale: string, fields: array<string, mixed>}>
+     */
+    private function normalizeSeoLocaleBatches(array $data): array
+    {
+        if (isset($data['locales']) && is_array($data['locales']) && $data['locales'] !== []) {
+            $batches = [];
+            $isList = array_is_list($data['locales']);
+            foreach ($data['locales'] as $key => $row) {
+                if ($isList) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+                    $locale = strtolower(trim((string) ($row['locale'] ?? '')));
+                    $fields = is_array($row['fields'] ?? null) ? $row['fields'] : [];
+                } else {
+                    $locale = strtolower(trim((string) $key));
+                    $fields = is_array($row) ? $row : [];
+                    if (isset($fields['fields']) && is_array($fields['fields'])) {
+                        $fields = $fields['fields'];
+                    }
+                }
+                if ($locale === '' || $fields === []) {
+                    continue;
+                }
+                $batches[] = ['locale' => $locale, 'fields' => $fields];
+            }
+            if ($batches === []) {
+                abort(422, 'locales must include at least one locale with fields.');
+            }
+
+            return $batches;
+        }
+
+        return [[
+            'locale' => strtolower(trim((string) $data['locale'])),
+            'fields' => is_array($data['fields'] ?? null) ? $data['fields'] : [],
+        ]];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $translations
+     */
+    private function syncBlogDraftTranslations(BlogPost $post, array $translations): void
+    {
+        $post->refresh();
+        $secondaryCodes = SiteLanguages::secondaryLocaleCodesForContent($post->content_locale);
+        if ($secondaryCodes === []) {
+            return;
+        }
+        $allowed = array_flip($secondaryCodes);
+        $post->translations()->whereNotIn('locale', array_keys($allowed))->delete();
+
+        foreach ($translations as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $locale = strtolower(trim((string) ($row['locale'] ?? '')));
+            if ($locale === '' || ! isset($allowed[$locale])) {
+                continue;
+            }
+
+            $title = isset($row['title']) ? trim((string) $row['title']) : '';
+            $excerpt = isset($row['excerpt']) ? trim((string) $row['excerpt']) : '';
+            $content = isset($row['content']) ? trim((string) $row['content']) : '';
+
+            if ($title === '' && $excerpt === '' && $content === '') {
+                $post->translations()->where('locale', $locale)->delete();
+
+                continue;
+            }
+
+            $post->translations()->updateOrCreate(
+                ['locale' => $locale],
+                [
+                    'title' => $title !== '' ? $title : null,
+                    'excerpt' => $excerpt !== '' ? $this->sanitizer->stripAll($excerpt) : null,
+                    'content' => $content !== '' ? $this->sanitizer->sanitize($content) : null,
+                ]
+            );
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $translations
+     */
+    private function syncProjectDraftTranslations(Project $project, array $translations): void
+    {
+        $project->refresh();
+        $secondaryCodes = SiteLanguages::secondaryLocaleCodesForContent($project->content_locale);
+        if ($secondaryCodes === []) {
+            return;
+        }
+        $allowed = array_flip($secondaryCodes);
+        $project->translations()->whereNotIn('locale', array_keys($allowed))->delete();
+
+        foreach ($translations as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $locale = strtolower(trim((string) ($row['locale'] ?? '')));
+            if ($locale === '' || ! isset($allowed[$locale])) {
+                continue;
+            }
+
+            $title = isset($row['title']) ? trim((string) $row['title']) : '';
+            $summary = isset($row['summary'])
+                ? trim((string) $row['summary'])
+                : (isset($row['excerpt']) ? trim((string) $row['excerpt']) : '');
+            $description = isset($row['description'])
+                ? trim((string) $row['description'])
+                : (isset($row['content']) ? trim((string) $row['content']) : '');
+
+            if ($title === '' && $summary === '' && $description === '') {
+                $project->translations()->where('locale', $locale)->delete();
+
+                continue;
+            }
+
+            $project->translations()->updateOrCreate(
+                ['locale' => $locale],
+                [
+                    'title' => $title !== '' ? $title : null,
+                    'summary' => $summary !== '' ? $this->sanitizer->stripAll($summary) : null,
+                    'description' => $description !== '' ? $this->sanitizer->sanitize($description) : null,
+                ]
+            );
+        }
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $translations
+     */
+    private function syncServiceDraftTranslations(Service $service, array $translations): void
+    {
+        $service->refresh();
+        $secondaryCodes = SiteLanguages::secondaryLocaleCodesForContent($service->content_locale);
+        if ($secondaryCodes === []) {
+            return;
+        }
+        $allowed = array_flip($secondaryCodes);
+        $service->translations()->whereNotIn('locale', array_keys($allowed))->delete();
+
+        foreach ($translations as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $locale = strtolower(trim((string) ($row['locale'] ?? '')));
+            if ($locale === '' || ! isset($allowed[$locale])) {
+                continue;
+            }
+
+            $name = isset($row['name'])
+                ? trim((string) $row['name'])
+                : (isset($row['title']) ? trim((string) $row['title']) : '');
+            $shortDescription = isset($row['short_description'])
+                ? trim((string) $row['short_description'])
+                : (isset($row['summary'])
+                    ? trim((string) $row['summary'])
+                    : (isset($row['excerpt']) ? trim((string) $row['excerpt']) : ''));
+            $descriptionRaw = isset($row['description'])
+                ? (string) $row['description']
+                : (isset($row['content']) ? (string) $row['content'] : '');
+            $description = trim($this->sanitizer->stripAll($descriptionRaw));
+
+            if ($name === '' && $shortDescription === '' && $description === '') {
+                $service->translations()->where('locale', $locale)->delete();
+
+                continue;
+            }
+
+            $service->translations()->updateOrCreate(
+                ['locale' => $locale],
+                [
+                    'name' => $name !== '' ? $name : null,
+                    'short_description' => $shortDescription !== '' ? $shortDescription : null,
+                    'description' => $description !== '' ? $description : null,
+                ]
+            );
+        }
     }
 
     private function executeProposal(Request $request, PromotionProposal $proposal): void
