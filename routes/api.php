@@ -337,6 +337,17 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
             Route::put('seo/{type}/{id}', [\App\Http\Controllers\Api\SeoMetaController::class, 'update']);
         });
 
+        Route::middleware('feature.module:promotion')->prefix('promotion')->group(function () {
+            Route::get('audit', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'audit']);
+            Route::post('seo/apply', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'applySeo']);
+            Route::post('drafts', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'upsertDraft']);
+            Route::get('proposals', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'listProposals']);
+            Route::post('proposals', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'storeProposal']);
+            Route::post('proposals/{proposal}/approve', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'approveProposal']);
+            Route::post('proposals/{proposal}/apply', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'applyProposal']);
+            Route::get('insights', [\App\Http\Controllers\Api\Promotion\PromotionController::class, 'insights']);
+        });
+
         Route::get('fonts', [\App\Http\Controllers\Api\FontController::class, 'index']);
         Route::post('fonts', [\App\Http\Controllers\Api\FontController::class, 'store']);
         Route::post('fonts/upload', [\App\Http\Controllers\Api\FontController::class, 'upload'])->middleware('throttle:uploads');

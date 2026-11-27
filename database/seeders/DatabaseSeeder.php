@@ -35,6 +35,7 @@ class DatabaseSeeder extends Seeder
             'manage testimonials',
             'manage blog',
             'manage seo',
+            'manage promotion',
             'view analytics',
             'manage system',
             'manage menus',
@@ -62,6 +63,7 @@ class DatabaseSeeder extends Seeder
             'manage media',
             'manage testimonials',
             'manage seo',
+            'manage promotion',
             'manage menus',
             'manage fonts',
         ]);
@@ -76,6 +78,7 @@ class DatabaseSeeder extends Seeder
             'manage media',
             'manage testimonials',
             'manage seo',
+            'manage promotion',
             'manage blog',
             'manage menus',
             'manage fonts',

@@ -48,3 +48,8 @@ Schedule::command('cache:prune-expired')
     ->hourly()
     ->name('cache-prune-expired')
     ->withoutOverlapping();
+
+Schedule::command('promotion:sync-search-console')
+    ->dailyAt('06:15')
+    ->name('promotion-sync-search-console')
+    ->withoutOverlapping();

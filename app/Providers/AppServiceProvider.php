@@ -10,6 +10,7 @@ use App\Models\Font;
 use App\Models\Menu;
 use App\Models\MenuItem;
 use App\Models\Project;
+use App\Models\PromotionProposal;
 use App\Models\SeoMeta;
 use App\Models\Service;
 use App\Models\Skill;
@@ -23,6 +24,7 @@ use App\Policies\MediaPolicy;
 use App\Policies\MenuItemPolicy;
 use App\Policies\MenuPolicy;
 use App\Policies\ProjectPolicy;
+use App\Policies\PromotionProposalPolicy;
 use App\Policies\SeoMetaPolicy;
 use App\Policies\ServicePolicy;
 use App\Policies\SkillPolicy;
@@ -53,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
         Testimonial::class => TestimonialPolicy::class,
         Skill::class => SkillPolicy::class,
         SeoMeta::class => SeoMetaPolicy::class,
+        PromotionProposal::class => PromotionProposalPolicy::class,
         Menu::class => MenuPolicy::class,
         MenuItem::class => MenuItemPolicy::class,
         BuilderTemplate::class => BuilderTemplatePolicy::class,

@@ -29,6 +29,7 @@ final class FeatureModules
             'users',
             'seo',
             'overlays',
+            'promotion',
         ];
     }
 
