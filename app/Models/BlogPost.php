@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\JsonWithAppMediaUrls;
 use App\Concerns\RefreshesCache;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,7 @@ class BlogPost extends Model implements HasMedia
         'content_locale',
         'excerpt',
         'content',
+        'sections',
         'status',
         'featured',
         'author_id',
@@ -31,6 +33,7 @@ class BlogPost extends Model implements HasMedia
     protected $casts = [
         'featured' => 'boolean',
         'published_at' => 'datetime',
+        'sections' => JsonWithAppMediaUrls::class,
     ];
 
     public function author(): BelongsTo

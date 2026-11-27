@@ -133,6 +133,40 @@ class PublicBlogPostCachingTest extends TestCase
             ->assertNotFound()));
     }
 
+    public function test_show_reflects_sections_edits_without_waiting_for_ttl(): void
+    {
+        $post = $this->publishedPost('with-layout');
+        $this->getJson('/api/public/blog-posts/with-layout')
+            ->assertOk()
+            ->assertJsonPath('data.sections', []);
+
+        $post->update([
+            'sections' => [
+                [
+                    'type' => 'layout',
+                    'layout_width' => 'boxed',
+                    'rows' => [
+                        [
+                            'columns' => [
+                                [
+                                    'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                    'blocks' => [
+                                        ['type' => 'cta', 'settings' => ['title' => 'Cached layout']],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->getJson('/api/public/blog-posts/with-layout')
+            ->assertOk()
+            ->assertJsonPath('data.sections.0.type', 'layout')
+            ->assertJsonPath('data.sections.0.rows.0.columns.0.blocks.0.type', 'cta');
+    }
+
     private function publishedPost(string $slug): BlogPost
     {
         return BlogPost::query()->create([

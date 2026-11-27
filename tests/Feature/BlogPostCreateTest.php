@@ -73,4 +73,53 @@ class BlogPostCreateTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['title']);
     }
+
+    public function test_create_initializes_empty_sections_and_update_normalizes_layout(): void
+    {
+        $headers = $this->editorHeaders();
+        $id = $this->withHeaders($headers)
+            ->postJson('/api/v1/blog-posts', [
+                'title' => 'Builder post',
+                'slug' => 'builder-post',
+                'status' => 'draft',
+            ])
+            ->assertCreated()
+            ->json('id');
+
+        $this->assertSame([], BlogPost::query()->findOrFail($id)->sections);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/blog-posts/{$id}", [
+                'sections' => [
+                    [
+                        'type' => 'layout',
+                        'layout_width' => 'boxed',
+                        'rows' => [
+                            [
+                                'columns' => [
+                                    [
+                                        'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                        'blocks' => [
+                                            ['type' => 'cta', 'settings' => ['title' => 'Hello']],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ])
+            ->assertOk();
+
+        $sections = BlogPost::query()->findOrFail($id)->sections;
+        $this->assertIsArray($sections);
+        $this->assertSame('layout', $sections[0]['type'] ?? null);
+        $this->assertSame('cta', $sections[0]['rows'][0]['columns'][0]['blocks'][0]['type'] ?? null);
+
+        $this->withHeaders($headers)
+            ->putJson("/api/v1/blog-posts/{$id}", ['title' => 'Builder post renamed'])
+            ->assertOk();
+
+        $this->assertNotEmpty(BlogPost::query()->findOrFail($id)->sections);
+    }
 }

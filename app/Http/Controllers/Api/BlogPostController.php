@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\ExportsImportsTranslatableContent;
 use App\Http\Controllers\Api\Concerns\PreparesUniqueContentSlug;
 use App\Http\Controllers\Controller;
 use App\Models\BlogPost;
+use App\Services\Appearance\PageLayoutDocument;
 use App\Support\CacheKey;
 use App\Support\ContentExportEnvelope;
 use App\Services\HtmlSanitizerService;
@@ -95,6 +96,7 @@ class BlogPostController extends Controller
             'slug' => ['required', 'string', 'max:255', 'unique:blog_posts,slug'],
             'excerpt' => ['nullable', 'string', 'max:1024'],
             'content' => ['nullable', 'string'],
+            'sections' => ['nullable', 'array'],
             'status' => ['required', 'string', 'in:draft,published,archived'],
             'featured' => ['boolean'],
             'published_at' => ['nullable', 'date'],
@@ -113,6 +115,7 @@ class BlogPostController extends Controller
         $data = app(\App\Services\Appearance\ChromeLayoutService::class)->applyAssignmentFields($data);
 
         $data['content_locale'] = SiteLanguages::normalizeContentLocale($data['content_locale'] ?? null);
+        $data['sections'] = PageLayoutDocument::normalizeSectionsForPages($data['sections'] ?? []);
 
         if (isset($data['content'])) {
             $data['content'] = $this->sanitizer->sanitize((string) $data['content']);
@@ -154,6 +157,7 @@ class BlogPostController extends Controller
             'slug' => ['sometimes', 'required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('blog_posts')->ignore($blogPost->id)],
             'excerpt' => ['nullable', 'string', 'max:1024'],
             'content' => ['nullable', 'string'],
+            'sections' => ['nullable', 'array'],
             'status' => ['sometimes', 'required', 'string', 'in:draft,published,archived'],
             'featured' => ['boolean'],
             'published_at' => ['nullable', 'date'],
@@ -173,6 +177,10 @@ class BlogPostController extends Controller
 
         if (array_key_exists('content_locale', $data)) {
             $data['content_locale'] = SiteLanguages::normalizeContentLocale($data['content_locale'] ?? null);
+        }
+
+        if (array_key_exists('sections', $data)) {
+            $data['sections'] = PageLayoutDocument::normalizeSectionsForPages($data['sections'] ?? []);
         }
 
         if (array_key_exists('content', $data) && $data['content'] !== null) {

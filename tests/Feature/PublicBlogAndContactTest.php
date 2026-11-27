@@ -50,10 +50,60 @@ class PublicBlogAndContactTest extends TestCase
 
         $this->getJson('/api/public/blog-posts/published-post')
             ->assertOk()
-            ->assertJsonPath('data.slug', 'published-post');
+            ->assertJsonPath('data.slug', 'published-post')
+            ->assertJsonPath('data.sections', []);
+
+        $this->getJson('/api/public/blog-posts')
+            ->assertOk()
+            ->assertJsonMissingPath('data.0.sections');
 
         $this->getJson('/api/public/blog-posts/draft-post')
             ->assertNotFound();
+    }
+
+    public function test_public_blog_show_returns_presented_sections_not_list(): void
+    {
+        $admin = User::query()->where('email', 'admin@credocode.test')->first();
+        $this->assertNotNull($admin);
+
+        BlogPost::query()->create([
+            'title' => 'Layout Post',
+            'slug' => 'layout-post',
+            'excerpt' => 'Excerpt',
+            'content' => '<p>Body</p>',
+            'status' => 'published',
+            'featured' => false,
+            'author_id' => $admin->id,
+            'published_at' => now(),
+            'sections' => [
+                [
+                    'type' => 'layout',
+                    'layout_width' => 'boxed',
+                    'rows' => [
+                        [
+                            'columns' => [
+                                [
+                                    'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                    'blocks' => [
+                                        ['type' => 'cta', 'settings' => ['title' => 'Read more']],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->getJson('/api/public/blog-posts/layout-post')
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'layout-post')
+            ->assertJsonPath('data.sections.0.type', 'layout')
+            ->assertJsonStructure(['data' => ['canonical_query']]);
+
+        $this->getJson('/api/public/blog-posts')
+            ->assertOk()
+            ->assertJsonMissingPath('data.0.sections');
     }
 
     public function test_contact_form_accepts_submission(): void

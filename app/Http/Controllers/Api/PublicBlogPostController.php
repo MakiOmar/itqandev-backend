@@ -6,6 +6,10 @@ use App\Http\Controllers\Api\Concerns\PaginatesPublicListings;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicBlogPostResource;
 use App\Models\BlogPost;
+use App\Services\Appearance\DynamicTagResolver;
+use App\Services\Appearance\PageLayoutDocument;
+use App\Services\Appearance\WidgetRegistry;
+use App\Support\BuilderContentVersions;
 use App\Support\CacheKey;
 use App\Support\PublicCache;
 use App\Support\TranslatableContentPresenter;
@@ -45,7 +49,8 @@ class PublicBlogPostController extends Controller
     {
         $slug = strtolower($slug);
         $present = TranslatableContentPresenter::requestedPresentationLocale($request);
-        $cacheKey = CacheKey::versioned(BlogPost::class).':public:show:'.md5($slug).':loc:'.($present ?? 'none');
+        $cacheKey = CacheKey::versioned(BlogPost::class).':public:show:'.BuilderContentVersions::token()
+            .':'.md5($slug).':loc:'.($present ?? 'none');
 
         $payload = PublicCache::rememberOrMissing(
             $cacheKey,
@@ -105,6 +110,19 @@ class PublicBlogPostController extends Controller
             }
         }
 
-        return (new PublicBlogPostResource($post))->response($request)->getData(true);
+        $payload = (new PublicBlogPostResource($post))->response($request)->getData(true);
+        if (! is_array($payload) || ! isset($payload['data']) || ! is_array($payload['data'])) {
+            return $payload;
+        }
+
+        $sections = PageLayoutDocument::presentPublicForPages(
+            is_array($post->sections) ? $post->sections : [],
+            $present,
+            DynamicTagResolver::payloadFromModel($post, 'blog_post', $present),
+        );
+        $payload['data']['sections'] = $sections;
+        $payload['data']['canonical_query'] = WidgetRegistry::canonicalQueryKeys($sections);
+
+        return $payload;
     }
 }

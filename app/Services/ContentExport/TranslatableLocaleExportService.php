@@ -165,6 +165,7 @@ final class TranslatableLocaleExportService
                 'excerpt' => $model->excerpt,
                 'content' => $model->content,
                 'featured' => (bool) $model->featured,
+                'sections' => is_array($model->sections) ? $model->sections : [],
             ],
             ContentExportEnvelope::ENTITY_TESTIMONIALS => [
                 'id' => $model->id,

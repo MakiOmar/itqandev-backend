@@ -383,6 +383,11 @@ final class TranslatableLocaleImportService
         $featured = (bool) ($row['featured'] ?? false);
         $this->assertHasText($title, $excerpt ?? $content, 'title');
 
+        $hasSections = array_key_exists('sections', $row);
+        $sections = $hasSections
+            ? PageLayoutDocument::normalizeSectionsForPages($row['sections'] ?? [])
+            : null;
+
         $post = $this->resolveByIdOrSlug(BlogPost::class, $row, $slug, $mode, true);
 
         if ($post === null) {
@@ -394,13 +399,15 @@ final class TranslatableLocaleImportService
                 'content' => $content ?? '',
                 'featured' => $featured,
                 'status' => 'draft',
+                'sections' => $sections ?? [],
                 'content_locale' => SiteLanguages::normalizeContentLocale($locale),
+                'author_id' => auth()->id(),
             ]);
 
             return 'created';
         }
 
-        return $this->applyLocaleUpdate(
+        $result = $this->applyLocaleUpdate(
             $post,
             $locale,
             [
@@ -418,6 +425,16 @@ final class TranslatableLocaleImportService
             ['title', 'excerpt', 'content'],
             ['content' => fn ($v) => $this->sanitizer->sanitize((string) $v)],
         );
+
+        // Builder layout lives on the main row (same as pages).
+        if ($hasSections) {
+            $primary = SiteLanguages::primaryLocaleForContent($post->content_locale ?? null);
+            if ($locale === $primary || $mode === self::MODE_UPSERT) {
+                $post->update(['sections' => $sections]);
+            }
+        }
+
+        return $result;
     }
 
     /**
