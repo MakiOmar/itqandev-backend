@@ -106,6 +106,79 @@ class PublicBlogAndContactTest extends TestCase
             ->assertJsonMissingPath('data.0.sections');
     }
 
+    public function test_public_blog_show_presents_article_hero_and_callout_kits(): void
+    {
+        $admin = User::query()->where('email', 'admin@credocode.test')->first();
+        $this->assertNotNull($admin);
+
+        BlogPost::query()->create([
+            'title' => 'Agency Guide',
+            'slug' => 'agency-guide',
+            'excerpt' => 'How to choose',
+            'content' => null,
+            'status' => 'published',
+            'featured' => false,
+            'author_id' => $admin->id,
+            'published_at' => now(),
+            'sections' => [
+                [
+                    'type' => 'layout',
+                    'layout_width' => 'full',
+                    'rows' => [
+                        [
+                            'columns' => [
+                                [
+                                    'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                    'blocks' => [
+                                        [
+                                            'kind' => 'kit',
+                                            'type' => 'blog_article_hero',
+                                            'settings' => [
+                                                'eyebrow' => 'GUIDE',
+                                                'title' => 'Agency Guide',
+                                                'body' => '<p>Intro</p>',
+                                                'tone' => 'dark',
+                                            ],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'type' => 'layout',
+                    'layout_width' => 'boxed',
+                    'rows' => [
+                        [
+                            'columns' => [
+                                [
+                                    'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                    'blocks' => [
+                                        [
+                                            'kind' => 'kit',
+                                            'type' => 'callout',
+                                            'settings' => [
+                                                'label' => 'THE TAKEAWAY',
+                                                'body' => 'Own the outcomes.',
+                                            ],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->getJson('/api/public/blog-posts/agency-guide')
+            ->assertOk()
+            ->assertJsonPath('data.sections.0.rows.0.columns.0.blocks.0.type', 'blog_article_hero')
+            ->assertJsonPath('data.sections.1.rows.0.columns.0.blocks.0.type', 'callout')
+            ->assertJsonPath('data.sections.0.rows.0.columns.0.blocks.0.settings.title', 'Agency Guide');
+    }
+
     public function test_contact_form_accepts_submission(): void
     {
         Config::set('features.modules.forms', false);
