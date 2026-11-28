@@ -34,7 +34,7 @@ class PublicBlogPostResource extends JsonResource
         }
 
         $authorName = $this->relationLoaded('author') && $this->author
-            ? $this->author->name
+            ? $this->author->publicAuthorName()
             : null;
 
         return [

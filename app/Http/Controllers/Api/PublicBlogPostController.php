@@ -25,7 +25,7 @@ class PublicBlogPostController extends Controller
     /** Translation columns that make a post count as written in a locale. */
     private const CONTENT_FIELDS = ['title', 'excerpt', 'content'];
 
-    private const EAGER_LOADS = ['author:id,name', 'translations', 'seoMetas', 'media'];
+    private const EAGER_LOADS = ['author:id,display_name', 'translations', 'seoMetas', 'media'];
 
     public function index(Request $request)
     {

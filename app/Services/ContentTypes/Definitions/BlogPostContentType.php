@@ -3,6 +3,7 @@
 namespace App\Services\ContentTypes\Definitions;
 
 use App\Models\BlogPost;
+use App\Models\User;
 use App\Services\ContentTypes\BaseContentType;
 use App\Services\ContentTypes\RelationTags;
 use App\Support\TranslatableContentPresenter;
@@ -81,8 +82,10 @@ final class BlogPostContentType extends BaseContentType
     public function relations(): array
     {
         return [
-            // Only the display name: never expose author email or other account fields.
-            RelationTags::one('author', 'Author', ['name' => ['Name']]),
+            // Public byline only: the account name and email stay off the site.
+            RelationTags::one('author', 'Author', [
+                'name' => ['Name', 'text', static fn (User $author): string => $author->publicAuthorName() ?? ''],
+            ]),
         ];
     }
 }

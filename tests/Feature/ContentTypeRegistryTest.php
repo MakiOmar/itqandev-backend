@@ -183,7 +183,7 @@ class ContentTypeRegistryTest extends TestCase
 
     public function test_post_tags_match_previous_payload_for_each_type(): void
     {
-        $author = User::factory()->create(['name' => 'Mona']);
+        $author = User::factory()->create(['name' => 'Admin', 'display_name' => 'Mona']);
         $post = BlogPost::query()->create([
             'title' => 'Hello', 'slug' => 'registry-hello', 'excerpt' => 'Short', 'content' => '<p>Long</p>',
             'status' => 'published', 'author_id' => $author->id, 'published_at' => '2025-02-03 08:00:00',

@@ -50,7 +50,7 @@ class BlogPostController extends Controller
         $cacheKey = CacheKey::versioned(BlogPost::class).':admin:list:'.md5(json_encode($filters)).':loc:'.($present ?? 'none');
 
         $payload = Cache::remember($cacheKey, now()->addMinutes(30), function () use ($request, $filters, $present) {
-            $query = BlogPost::with('author:id,name,email', 'translations', 'seoMetas');
+            $query = BlogPost::with('author:id,name,email,display_name', 'translations', 'seoMetas');
 
             if (isset($filters['status'])) {
                 $query->where('status', $filters['status']);
@@ -132,7 +132,7 @@ class BlogPostController extends Controller
             $this->syncBlogPostTranslations($post, $translations);
         }
 
-        $post->load('author:id,name,email', 'translations');
+        $post->load('author:id,name,email,display_name', 'translations');
 
         return response()->json($post, 201);
     }
@@ -141,7 +141,7 @@ class BlogPostController extends Controller
     {
         $this->authorize('view', $blogPost);
 
-        $blogPost->load('author:id,name,email', 'seoMetas', 'translations');
+        $blogPost->load('author:id,name,email,display_name', 'seoMetas', 'translations');
 
         return response()->json($blogPost);
     }
@@ -196,7 +196,7 @@ class BlogPostController extends Controller
             $this->syncBlogPostTranslations($blogPost, $translations);
         }
 
-        return response()->json($blogPost->load(['author:id,name,email', 'translations', 'seoMetas']));
+        return response()->json($blogPost->load(['author:id,name,email,display_name', 'translations', 'seoMetas']));
     }
 
     public function destroy(BlogPost $blogPost)

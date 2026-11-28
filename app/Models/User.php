@@ -33,6 +33,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'name',
+        'display_name',
         'email',
         'password',
         'status',
@@ -48,6 +49,16 @@ class User extends Authenticatable
     public function isActive(): bool
     {
         return $this->status !== self::STATUS_INACTIVE;
+    }
+
+    /**
+     * Name published as the blog author. The account name stays off the public site.
+     */
+    public function publicAuthorName(): ?string
+    {
+        $name = is_string($this->display_name) ? trim($this->display_name) : '';
+
+        return $name !== '' ? $name : null;
     }
 
     /**

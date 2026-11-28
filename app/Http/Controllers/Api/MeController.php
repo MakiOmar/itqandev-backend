@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CurrentUserResource;
+use App\Models\BlogPost;
 use App\Services\ActivityLogService;
+use App\Support\CacheKey;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -34,10 +36,20 @@ class MeController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
+            'display_name' => ['sometimes', 'nullable', 'string', 'max:255'],
             'email' => ['required', 'email', Rule::unique('users')->ignore($user->id)],
         ]);
 
+        $previousPublicName = $user->publicAuthorName();
+        if (array_key_exists('display_name', $data)) {
+            $trimmed = trim((string) ($data['display_name'] ?? ''));
+            $data['display_name'] = $trimmed === '' ? null : $trimmed;
+        }
+
         $user->update($data);
+        if ($user->publicAuthorName() !== $previousPublicName) {
+            CacheKey::bump(BlogPost::class);
+        }
         ActivityLogService::record('profile.updated', $user, [], $request);
 
         return response()->json([

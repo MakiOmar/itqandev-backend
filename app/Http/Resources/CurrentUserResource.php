@@ -20,6 +20,7 @@ class CurrentUserResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'display_name' => $this->publicAuthorName(),
             'email' => $this->email,
             'status' => $this->status,
             'email_verified_at' => $this->email_verified_at,
