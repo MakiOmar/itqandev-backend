@@ -6,6 +6,9 @@ Route::get('/', function () {
     return view('welcome');
 });
 
+Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'index'])
+    ->name('sitemap');
+
 // Signed download route (used for temporary download links)
 Route::get('/signed-media/{media}/download', [\App\Http\Controllers\Api\MediaController::class, 'download'])
     ->name('signed-media-download')
