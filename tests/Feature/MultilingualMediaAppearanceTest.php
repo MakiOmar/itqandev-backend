@@ -7,7 +7,7 @@ use App\Models\MediaLibrary;
 use App\Models\MediaTranslation;
 use App\Models\User;
 use App\Services\Appearance\AppearanceMediaResolver;
-use App\Services\Appearance\HomepageBuilderService;
+use App\Services\Appearance\PageLayoutDocument;
 use App\Support\Media\LocalizedMediaMeta;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -126,34 +126,48 @@ class MultilingualMediaAppearanceTest extends TestCase
             'alt_text' => 'Hero AR',
         ]);
 
-        $service = app(HomepageBuilderService::class);
-        $service->save([
-            'sections' => [
-                [
-                    'type' => 'hero',
-                    'enabled' => true,
-                    'settings' => [
-                        'headline' => 'Hello EN',
-                        'image' => $media->id,
-                        'translations' => [
-                            'ar' => [
-                                'headline' => 'مرحبا',
+        $sections = [
+            [
+                'type' => 'layout',
+                'layout_width' => 'full',
+                'enabled' => true,
+                'rows' => [
+                    [
+                        'columns' => [
+                            [
+                                'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                'blocks' => [
+                                    [
+                                        'kind' => 'kit',
+                                        'type' => 'hero',
+                                        'enabled' => true,
+                                        'settings' => [
+                                            'headline' => 'Hello EN',
+                                            'image' => $media->id,
+                                            'translations' => [
+                                                'ar' => [
+                                                    'headline' => 'مرحبا',
+                                                ],
+                                            ],
+                                        ],
+                                    ],
+                                ],
                             ],
                         ],
                     ],
                 ],
             ],
-        ]);
+        ];
 
-        $en = $service->presentPublic('en');
-        $this->assertNotSame('', $en[0]['settings']['image']);
-        $this->assertFalse(is_int($en[0]['settings']['image']));
-        $this->assertSame('Hero EN', $en[0]['settings']['image_alt']);
+        $enSettings = PageLayoutDocument::presentPublicForPages($sections, 'en')[0]['rows'][0]['columns'][0]['blocks'][0]['settings'];
+        $arSettings = PageLayoutDocument::presentPublicForPages($sections, 'ar')[0]['rows'][0]['columns'][0]['blocks'][0]['settings'];
 
-        $ar = $service->presentPublic('ar');
-        $this->assertSame('مرحبا', $ar[0]['settings']['headline']);
-        $this->assertSame($en[0]['settings']['image'], $ar[0]['settings']['image']);
-        $this->assertSame('Hero AR', $ar[0]['settings']['image_alt']);
+        $this->assertNotSame('', $enSettings['image']);
+        $this->assertFalse(is_int($enSettings['image']));
+        $this->assertSame('Hero EN', $enSettings['image_alt']);
+        $this->assertSame('مرحبا', $arSettings['headline']);
+        $this->assertSame($enSettings['image'], $arSettings['image']);
+        $this->assertSame('Hero AR', $arSettings['image_alt']);
     }
 
     public function test_appearance_public_uses_locale_specific_media_when_set(): void
@@ -166,29 +180,44 @@ class MultilingualMediaAppearanceTest extends TestCase
             'alt_text' => 'AR asset alt',
         ]);
 
-        $service = app(HomepageBuilderService::class);
-        $service->save([
-            'sections' => [
-                [
-                    'type' => 'hero',
-                    'enabled' => true,
-                    'settings' => [
-                        'image' => $enMedia->id,
-                        'translations' => [
-                            'ar' => [
-                                'image' => $arMedia->id,
+        $sections = [
+            [
+                'type' => 'layout',
+                'layout_width' => 'full',
+                'enabled' => true,
+                'rows' => [
+                    [
+                        'columns' => [
+                            [
+                                'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                'blocks' => [
+                                    [
+                                        'kind' => 'kit',
+                                        'type' => 'hero',
+                                        'enabled' => true,
+                                        'settings' => [
+                                            'image' => $enMedia->id,
+                                            'translations' => [
+                                                'ar' => [
+                                                    'image' => $arMedia->id,
+                                                ],
+                                            ],
+                                        ],
+                                    ],
+                                ],
                             ],
                         ],
                     ],
                 ],
             ],
-        ]);
+        ];
 
-        $en = $service->presentPublic('en');
-        $ar = $service->presentPublic('ar');
-        $this->assertNotSame($en[0]['settings']['image'], $ar[0]['settings']['image']);
-        $this->assertSame('EN asset', $en[0]['settings']['image_alt']);
-        $this->assertSame('AR asset alt', $ar[0]['settings']['image_alt']);
+        $enSettings = PageLayoutDocument::presentPublicForPages($sections, 'en')[0]['rows'][0]['columns'][0]['blocks'][0]['settings'];
+        $arSettings = PageLayoutDocument::presentPublicForPages($sections, 'ar')[0]['rows'][0]['columns'][0]['blocks'][0]['settings'];
+
+        $this->assertNotSame($enSettings['image'], $arSettings['image']);
+        $this->assertSame('EN asset', $enSettings['image_alt']);
+        $this->assertSame('AR asset alt', $arSettings['image_alt']);
     }
 
     public function test_appearance_media_resolver_keeps_legacy_urls(): void
@@ -197,5 +226,63 @@ class MultilingualMediaAppearanceTest extends TestCase
         $this->assertSame('/hero-banner.webp', $resolved['url']);
         $this->assertNull($resolved['alt']);
         $this->assertNull($resolved['media_id']);
+    }
+
+    public function test_blog_article_hero_keeps_block_image_alt_over_media_meta(): void
+    {
+        $enMedia = $this->makeLibraryMedia('Media EN alt');
+        $arMedia = $this->makeLibraryMedia(''); // empty media alt must not wipe block alt
+
+        $sections = [
+            [
+                'type' => 'layout',
+                'layout_width' => 'full',
+                'enabled' => true,
+                'rows' => [
+                    [
+                        'columns' => [
+                            [
+                                'span' => ['mobile' => 12, 'tablet' => 12, 'desktop' => 12],
+                                'blocks' => [
+                                    [
+                                        'kind' => 'kit',
+                                        'type' => 'blog_article_hero',
+                                        'enabled' => true,
+                                        'settings' => [
+                                            'eyebrow' => 'GUIDE',
+                                            'title' => 'Title EN',
+                                            'body' => '<p>Body EN</p>',
+                                            'image' => $enMedia->id,
+                                            'image_alt' => 'Block EN alt',
+                                            'tone' => 'dark',
+                                            'translations' => [
+                                                'ar' => [
+                                                    'eyebrow' => 'دليل',
+                                                    'title' => 'عنوان',
+                                                    'body' => '<p>نص</p>',
+                                                    'image' => $arMedia->id,
+                                                    'image_alt' => 'نص بديل للكتلة',
+                                                ],
+                                            ],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $en = PageLayoutDocument::presentPublicForPages($sections, 'en');
+        $ar = PageLayoutDocument::presentPublicForPages($sections, 'ar');
+
+        $this->assertSame('Block EN alt', $en[0]['rows'][0]['columns'][0]['blocks'][0]['settings']['image_alt']);
+        $this->assertSame('نص بديل للكتلة', $ar[0]['rows'][0]['columns'][0]['blocks'][0]['settings']['image_alt']);
+        $this->assertSame('عنوان', $ar[0]['rows'][0]['columns'][0]['blocks'][0]['settings']['title']);
+        $this->assertNotSame(
+            $en[0]['rows'][0]['columns'][0]['blocks'][0]['settings']['image'],
+            $ar[0]['rows'][0]['columns'][0]['blocks'][0]['settings']['image'],
+        );
     }
 }

@@ -127,7 +127,15 @@ final class AppearanceMediaResolver
 
             $resolved = self::resolve($settings[$key] ?? null, $locale, $defaultLocale);
             $settings[$key] = $resolved['url'];
-            $settings[$key.'_alt'] = $resolved['alt'];
+            // Keep an explicit block `{key}_alt` (incl. locale overlay). Media library alt
+            // is only a fallback when the block left that field empty — otherwise null/EN
+            // media meta would wipe translated alts on kits like blog_article_hero.
+            $altKey = $key.'_alt';
+            $existingAlt = $settings[$altKey] ?? null;
+            $hasExplicitAlt = is_string($existingAlt) && trim($existingAlt) !== '';
+            if (! $hasExplicitAlt) {
+                $settings[$altKey] = $resolved['alt'];
+            }
             if ($resolved['media_id'] !== null) {
                 $settings[$key.'_media_id'] = $resolved['media_id'];
             }
