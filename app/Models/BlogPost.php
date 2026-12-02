@@ -15,6 +15,24 @@ class BlogPost extends Model implements HasMedia
 {
     use HasFactory, InteractsWithMedia, RefreshesCache;
 
+    protected static function booted(): void
+    {
+        static::saving(function (BlogPost $post) {
+            $slug = strtolower((string) $post->slug);
+            if ($slug !== '') {
+                BlogPostTombstone::query()->where('slug', $slug)->delete();
+            }
+        });
+
+        static::deleting(function (BlogPost $post) {
+            $slug = strtolower((string) $post->slug);
+            if ($slug === '') {
+                return;
+            }
+            BlogPostTombstone::query()->updateOrCreate(['slug' => $slug]);
+        });
+    }
+
     protected $fillable = [
         'title',
         'slug',

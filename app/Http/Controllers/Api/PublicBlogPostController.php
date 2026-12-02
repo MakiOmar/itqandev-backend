@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\PaginatesPublicListings;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicBlogPostResource;
 use App\Models\BlogPost;
+use App\Models\BlogPostTombstone;
 use App\Services\Appearance\DynamicTagResolver;
 use App\Services\Appearance\PageLayoutDocument;
 use App\Services\Appearance\WidgetRegistry;
@@ -62,6 +63,10 @@ class PublicBlogPostController extends Controller
             abort(404);
         }
 
+        if (isset($payload['__gone'])) {
+            abort(410);
+        }
+
         return response()->json($payload);
     }
 
@@ -89,7 +94,7 @@ class PublicBlogPostController extends Controller
     }
 
     /**
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|null Null when the slug was never a post (cached 404). `__gone` when it was deleted (cached 410).
      */
     private function showPayload(Request $request, string $slug, ?string $present): ?array
     {
@@ -100,6 +105,10 @@ class PublicBlogPostController extends Controller
             ->first();
 
         if (! $post instanceof BlogPost) {
+            if (BlogPostTombstone::query()->where('slug', $slug)->exists()) {
+                return ['__gone' => true];
+            }
+
             return null;
         }
 

@@ -133,6 +133,21 @@ class PublicBlogPostCachingTest extends TestCase
             ->assertNotFound()));
     }
 
+    public function test_deleted_post_slug_is_gone_and_unknown_slug_is_not_found(): void
+    {
+        $post = $this->publishedPost('removed-story');
+        $post->delete();
+
+        $this->getJson('/api/public/blog-posts/removed-story')->assertStatus(410);
+        $this->assertSame(0, $this->queriesAgainst('blog_posts', fn () => $this->getJson('/api/public/blog-posts/removed-story')
+            ->assertStatus(410)));
+
+        $this->getJson('/api/public/blog-posts/never-written')->assertNotFound();
+
+        $this->publishedPost('removed-story');
+        $this->getJson('/api/public/blog-posts/removed-story')->assertOk()->assertJsonPath('data.slug', 'removed-story');
+    }
+
     public function test_show_reflects_sections_edits_without_waiting_for_ttl(): void
     {
         $post = $this->publishedPost('with-layout');
