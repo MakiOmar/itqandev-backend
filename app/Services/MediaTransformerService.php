@@ -17,6 +17,9 @@ class MediaTransformerService
             $url = url($url);
         }
 
+        $framing = app(MediaFramingService::class);
+        $props = is_array($media->custom_properties) ? $media->custom_properties : [];
+
         $data = [
             'id' => $media->id,
             'file_name' => $media->file_name,
@@ -30,6 +33,15 @@ class MediaTransformerService
             'model_id' => $media->model_id,
             'created_at' => $media->created_at?->toIso8601String(),
             'alt_text' => $media->alt_text ?? null,
+            'width' => isset($props['width']) ? (int) $props['width'] : null,
+            'height' => isset($props['height']) ? (int) $props['height'] : null,
+            'focal' => $framing->framingFocal($media),
+            'crop' => $framing->framingCrop($media),
+            'object_position' => $framing->objectPositionCss($media),
+            'derivatives' => [
+                'og' => $framing->derivativeUrl($media, MediaFramingService::DERIVATIVE_OG),
+                'card' => $framing->derivativeUrl($media, MediaFramingService::DERIVATIVE_CARD),
+            ],
         ];
 
         if ($media->relationLoaded('folder') && $media->folder) {

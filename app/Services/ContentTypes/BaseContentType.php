@@ -3,6 +3,7 @@
 namespace App\Services\ContentTypes;
 
 use App\Services\Appearance\DynamicTagRegistry;
+use App\Support\MediaPresentation;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -280,11 +281,17 @@ abstract class BaseContentType implements ContentTypeDefinition
         if (! $record instanceof HasMedia) {
             return '';
         }
-        $url = $record->getFirstMediaUrl($collection);
-        if ($url === '') {
+
+        return MediaPresentation::absoluteUrl(MediaPresentation::first($record, $collection)) ?? '';
+    }
+
+    /** CSS object-position from media focal point, or '' when missing. */
+    protected static function mediaObjectPosition(Model $record, string $collection): string
+    {
+        if (! $record instanceof HasMedia) {
             return '';
         }
 
-        return filter_var($url, FILTER_VALIDATE_URL) ? $url : url($url);
+        return MediaPresentation::objectPositionCss(MediaPresentation::first($record, $collection)) ?? '';
     }
 }

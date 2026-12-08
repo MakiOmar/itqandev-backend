@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\MediaPresentation;
 use App\Support\SeoMetaPresenter;
 use App\Support\SiteLanguages;
 use App\Support\TranslatableContentPresenter;
@@ -18,11 +19,10 @@ class PublicBlogPostResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $featured = $this->getFirstMedia('featured_image');
-        $coverUrl = $featured ? $featured->getUrl() : null;
-        if ($coverUrl && ! filter_var($coverUrl, FILTER_VALIDATE_URL)) {
-            $coverUrl = url($coverUrl);
-        }
+        $featured = MediaPresentation::first($this->resource, 'featured_image');
+        $coverUrl = MediaPresentation::cardUrl($featured);
+        $ogUrl = MediaPresentation::ogUrl($featured);
+        $objectPosition = MediaPresentation::objectPositionCss($featured);
 
         $present = TranslatableContentPresenter::requestedPresentationLocale($request);
         $primaryLocale = SiteLanguages::primaryLocaleForContent($this->content_locale);
@@ -49,6 +49,9 @@ class PublicBlogPostResource extends JsonResource
             'author' => $authorName,
             'coverImage' => $coverUrl,
             'cover_image' => $coverUrl,
+            'ogImage' => $ogUrl,
+            'og_image' => $ogUrl,
+            'object_position' => $objectPosition,
             'seo_meta' => $seoMeta,
             'seoMeta' => $seoMeta,
         ];

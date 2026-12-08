@@ -48,7 +48,7 @@ final class BuilderStyleDocument
 
     /** Scalar / structured keys allowed in a style bag. */
     private const KEYS = [
-        'display', 'align', 'width', 'max_width', 'height', 'object_fit', 'object_position', 'overflow', 'z_index',
+        'display', 'align', 'width', 'max_width', 'height', 'aspect_ratio', 'object_fit', 'object_position', 'overflow', 'z_index',
         'margin', 'padding',
         'opacity', 'filters',
         'border_style', 'border_width', 'border_color', 'radius', 'box_shadow',
@@ -370,6 +370,7 @@ final class BuilderStyleDocument
         return match ($key) {
             'align', 'caption_align' => self::enum($value, self::ALIGN),
             'tab_align' => self::enum($value, self::TAB_ALIGN),
+            'aspect_ratio' => self::aspectRatio($value),
             'object_fit' => self::enum($value, self::OBJECT_FIT),
             'object_position' => self::enum($value, self::OBJECT_POSITION),
             'overflow' => self::enum($value, self::OVERFLOW),
@@ -416,6 +417,28 @@ final class BuilderStyleDocument
         }
 
         return $v;
+    }
+
+    /** CSS aspect-ratio: `auto` or `W / H` (positive numbers). */
+    private static function aspectRatio(mixed $value): ?string
+    {
+        if (! is_string($value) && ! is_numeric($value)) {
+            return null;
+        }
+        $v = strtolower(trim((string) $value));
+        if ($v === '' || $v === 'auto') {
+            return $v === 'auto' ? 'auto' : null;
+        }
+        if (! preg_match('/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/', $v, $m)) {
+            return null;
+        }
+        $w = (float) $m[1];
+        $h = (float) $m[2];
+        if ($w <= 0 || $h <= 0) {
+            return null;
+        }
+
+        return $m[1].' / '.$m[2];
     }
 
     /**

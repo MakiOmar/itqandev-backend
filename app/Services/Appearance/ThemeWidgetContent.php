@@ -43,6 +43,16 @@ final class ThemeWidgetContent
             }
         }
 
+        if ($type === 'post_featured_image') {
+            foreach (['blog_post.image_object_position', 'project.image_object_position'] as $posTag) {
+                $pos = DynamicTagResolver::resolve($posTag, $tagContext, $locale);
+                if ($pos !== '') {
+                    $settings['object_position'] = $pos;
+                    break;
+                }
+            }
+        }
+
         return $settings;
     }
 

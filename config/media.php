@@ -75,6 +75,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Max image dimension (longest edge)
+    |--------------------------------------------------------------------------
+    |
+    | After upload, raster images (JPEG, PNG, AVIF, BMP, WebP) are scaled down
+    | so the longest edge is at most this many pixels. SVG and GIF are unchanged.
+    | Set to 0 to disable. Runs before WebP conversion / thumbnails.
+    |
+    */
+    'max_image_dimension' => (int) env('MEDIA_MAX_IMAGE_DIMENSION', 2560),
+
+    /*
+    |--------------------------------------------------------------------------
     | Organize by Date
     |--------------------------------------------------------------------------
     |

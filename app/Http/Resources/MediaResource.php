@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Services\MediaFramingService;
 use App\Support\Media\LocalizedMediaMeta;
 use App\Support\SiteLanguages;
 use Illuminate\Http\Request;
@@ -30,6 +31,11 @@ class MediaResource extends JsonResource
 
         $meta = LocalizedMediaMeta::resolve($this->resource, $locale, $defaultLocale);
 
+        $framing = app(MediaFramingService::class);
+        $props = is_array($this->custom_properties) ? $this->custom_properties : [];
+        $ogUrl = $framing->derivativeUrl($this->resource, MediaFramingService::DERIVATIVE_OG);
+        $cardUrl = $framing->derivativeUrl($this->resource, MediaFramingService::DERIVATIVE_CARD);
+
         $payload = [
             'id' => $this->id,
             'file_name' => $this->file_name,
@@ -44,6 +50,15 @@ class MediaResource extends JsonResource
             'created_at' => $this->created_at?->toIso8601String(),
             'alt_text' => $meta['alt_text'],
             'description' => $meta['description'],
+            'width' => isset($props['width']) ? (int) $props['width'] : null,
+            'height' => isset($props['height']) ? (int) $props['height'] : null,
+            'focal' => $framing->framingFocal($this->resource),
+            'crop' => $framing->framingCrop($this->resource),
+            'object_position' => $framing->objectPositionCss($this->resource),
+            'derivatives' => [
+                'og' => $ogUrl,
+                'card' => $cardUrl,
+            ],
             'folder' => $this->whenLoaded('folder', function () {
                 return [
                     'id' => $this->folder->id,

@@ -8,6 +8,7 @@ use App\Models\Skill;
 use App\Models\Testimonial;
 use App\Services\ContentTypes\BaseContentType;
 use App\Services\ContentTypes\RelationTags;
+use App\Support\MediaPresentation;
 use App\Support\TranslatableContentPresenter;
 use Illuminate\Database\Eloquent\Model;
 
@@ -92,7 +93,19 @@ final class ProjectContentType extends BaseContentType
             'demo_url' => ['Demo URL', 'url'],
             'featured' => ['Featured', 'text', static fn (Project $p) => (bool) $p->featured],
             'date' => ['Published date', 'date', 'published_at'],
+            'image_object_position' => [
+                'Hero image object position',
+                'text',
+                static fn (Project $p) => self::mediaObjectPosition($p, 'hero'),
+            ],
         ];
+    }
+
+    public function seo(Model $record, string $locale): array
+    {
+        $og = MediaPresentation::ogUrl(MediaPresentation::first($record, 'hero'));
+
+        return $og ? ['image' => $og] : [];
     }
 
     public function galleries(): array

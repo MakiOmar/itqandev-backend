@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\MediaPresentation;
 use App\Support\SeoMetaPresenter;
 use App\Support\SiteLanguages;
 use App\Support\TranslatableContentPresenter;
@@ -27,11 +28,9 @@ class PublicProjectCardResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $hero = $this->getFirstMedia('hero');
-        $url = $hero ? $hero->getUrl() : null;
-        if ($url && ! filter_var($url, FILTER_VALIDATE_URL)) {
-            $url = url($url);
-        }
+        $hero = MediaPresentation::first($this->resource, 'hero');
+        $url = MediaPresentation::cardUrl($hero);
+        $objectPosition = MediaPresentation::objectPositionCss($hero);
 
         $tags = [];
         $categories = [];
@@ -62,6 +61,7 @@ class PublicProjectCardResource extends JsonResource
             'published_at' => $this->published_at?->toIso8601String(),
             'image' => $url,
             'image_alt' => $hero ? ($hero->name ?: $this->title) : null,
+            'object_position' => $objectPosition,
             'tags' => array_values(array_unique(array_filter($tags))),
             'categories' => $categories,
             'seo_meta' => $this->whenLoaded('seoMetas', function () use ($request) {

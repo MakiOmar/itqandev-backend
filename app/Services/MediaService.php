@@ -358,13 +358,18 @@ class MediaService
     {
         $mediaId = $media->id;
         $diskName = $media->disk ?: config('media-library.disk_name', 'public');
-        
-        // Delete thumbnails first (if we generated any custom ones)
+
         if ($this->isImage($media) && $media->disk) {
+            try {
+                app(MediaFramingService::class)->deleteDerivatives($media);
+            } catch (\Exception $e) {
+                // Derivatives might not exist - ignore
+            }
+
             try {
                 $sizes = config('media.image_sizes', []);
                 $disk = Storage::disk($diskName);
-                
+
                 foreach (array_keys($sizes) as $sizeName) {
                     try {
                         $thumbnailPath = $this->getThumbnailPath($media, $sizeName);

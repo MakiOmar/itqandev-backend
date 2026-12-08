@@ -6,6 +6,7 @@ use App\Models\BlogPost;
 use App\Models\User;
 use App\Services\ContentTypes\BaseContentType;
 use App\Services\ContentTypes\RelationTags;
+use App\Support\MediaPresentation;
 use App\Support\TranslatableContentPresenter;
 use Illuminate\Database\Eloquent\Model;
 
@@ -71,7 +72,19 @@ final class BlogPostContentType extends BaseContentType
     {
         return [
             'featured' => ['Featured', 'text', static fn (BlogPost $p) => (bool) $p->featured],
+            'image_object_position' => [
+                'Featured image object position',
+                'text',
+                static fn (BlogPost $p) => self::mediaObjectPosition($p, 'featured_image'),
+            ],
         ];
+    }
+
+    public function seo(Model $record, string $locale): array
+    {
+        $og = MediaPresentation::ogUrl(MediaPresentation::first($record, 'featured_image'));
+
+        return $og ? ['image' => $og] : [];
     }
 
     protected function extraEagerLoads(): array

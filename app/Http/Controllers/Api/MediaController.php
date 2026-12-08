@@ -16,6 +16,7 @@ use App\Models\MediaLibrary;
 use App\Models\MediaTag;
 use App\Models\Project;
 use App\Models\Skill;
+use App\Services\MediaFramingService;
 use App\Services\MediaService;
 use App\Services\MediaTransformerService;
 use App\Services\ModelResolverService;
@@ -39,11 +40,16 @@ class MediaController extends Controller
 
     protected MediaService $mediaService;
     protected ModelResolverService $modelResolver;
+    protected MediaFramingService $mediaFramingService;
 
-    public function __construct(MediaService $mediaService, ModelResolverService $modelResolver)
-    {
+    public function __construct(
+        MediaService $mediaService,
+        ModelResolverService $modelResolver,
+        MediaFramingService $mediaFramingService,
+    ) {
         $this->mediaService = $mediaService;
         $this->modelResolver = $modelResolver;
+        $this->mediaFramingService = $mediaFramingService;
     }
 
     /**
@@ -314,6 +320,31 @@ class MediaController extends Controller
         $model->unsetRelation('media');
 
         return (new MediaResource($newMedia))->response()->setStatusCode(201);
+    }
+
+    /**
+     * Non-destructive focal/crop framing. Regenerates og/card derivatives; master file unchanged.
+     */
+    public function updateFraming(Request $request, $media)
+    {
+        $media = Media::findOrFail($media);
+        $this->authorize('update', $media);
+
+        $data = $request->validate([
+            'focal' => ['sometimes', 'array'],
+            'focal.x' => ['required_with:focal', 'numeric', 'min:0', 'max:100'],
+            'focal.y' => ['required_with:focal', 'numeric', 'min:0', 'max:100'],
+            'crop' => ['sometimes', 'nullable', 'array'],
+            'crop.x' => ['required_with:crop', 'numeric', 'min:0', 'max:100'],
+            'crop.y' => ['required_with:crop', 'numeric', 'min:0', 'max:100'],
+            'crop.width' => ['required_with:crop', 'numeric', 'gt:0', 'max:100'],
+            'crop.height' => ['required_with:crop', 'numeric', 'gt:0', 'max:100'],
+        ]);
+
+        $media = $this->mediaFramingService->updateFraming($media, $data);
+        $media->load(['folder', 'tags', 'translations']);
+
+        return new MediaResource($media);
     }
 
     /**
