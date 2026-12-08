@@ -7,6 +7,7 @@ use App\Models\ChromeLayout;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\Appearance\ChromeLayoutService;
+use App\Services\Appearance\DynamicTagRegistry;
 use App\Services\Appearance\DynamicTagResolver;
 use App\Services\Appearance\PageLayoutDocument;
 use Database\Seeders\DatabaseSeeder;
@@ -137,6 +138,68 @@ class GalleryWidgetDynamicImagesTest extends TestCase
 
         $this->assertContains('project.gallery', array_column($fields->firstWhere('key', 'images_source')['options'], 'value'));
         $this->assertSame('dynamic_images', $fields->firstWhere('key', 'images')['hide_if']);
+        $this->assertSame('media', $fields->firstWhere('key', 'default_image')['type']);
+    }
+
+    public function test_empty_gallery_uses_library_default_image(): void
+    {
+        $fallback = $this->image('fallback', 'Fallback alt');
+        $context = DynamicTagResolver::payloadFromModel($this->project([]), 'project');
+
+        $settings = $this->presented([
+            'images' => [],
+            'dynamic_images' => true,
+            'images_source' => 'project.gallery',
+            'default_image' => $fallback->id,
+        ], $context);
+
+        $this->assertCount(1, $settings['images']);
+        $this->assertStringContainsString('fallback.jpg', $settings['images'][0]['image']);
+        $this->assertSame('Fallback alt', $settings['images'][0]['alt']);
+    }
+
+    public function test_empty_gallery_uses_dynamic_default_image_tag(): void
+    {
+        $context = DynamicTagResolver::payloadFromModel($this->project([]), 'project');
+        $context[DynamicTagRegistry::POST_IMAGE] = 'https://example.test/hero.jpg';
+
+        $settings = $this->presented([
+            'images' => [],
+            'dynamic_images' => true,
+            'images_source' => 'project.gallery',
+            'default_image' => '{{post.image}}',
+        ], $context);
+
+        $this->assertSame([['image' => 'https://example.test/hero.jpg', 'alt' => '']], $settings['images']);
+    }
+
+    public function test_default_image_ignored_when_gallery_has_items(): void
+    {
+        $item = $this->image('item', 'Item alt');
+        $fallback = $this->image('fallback', 'Fallback alt');
+        $context = DynamicTagResolver::payloadFromModel($this->project([$item->id]), 'project');
+
+        $settings = $this->presented([
+            'dynamic_images' => true,
+            'images_source' => 'project.gallery',
+            'default_image' => $fallback->id,
+        ], $context);
+
+        $this->assertCount(1, $settings['images']);
+        $this->assertSame('Item alt', $settings['images'][0]['alt']);
+        $this->assertStringContainsString('item.jpg', $settings['images'][0]['image']);
+    }
+
+    public function test_unresolved_default_image_tag_leaves_gallery_empty(): void
+    {
+        $settings = $this->presented([
+            'images' => [],
+            'dynamic_images' => true,
+            'images_source' => 'project.gallery',
+            'default_image' => '{{post.image}}',
+        ], null);
+
+        $this->assertSame([], $settings['images']);
     }
 
     public function test_preview_as_resolves_dynamic_gallery(): void

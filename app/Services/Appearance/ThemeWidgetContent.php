@@ -89,6 +89,7 @@ final class ThemeWidgetContent
 
     /**
      * Dynamic Gallery: the record's gallery images (URL + localised alt) replace the manual images.
+     * When the presented list is empty, optional `default_image` (library or resolved tag) fills one slide.
      *
      * @param  array<string, mixed>  $settings
      * @param  array<string, mixed>  $tagContext
@@ -96,26 +97,67 @@ final class ThemeWidgetContent
      */
     private static function fillGallery(array $settings, array $tagContext, ?string $locale): array
     {
-        if (! filter_var($settings['dynamic_images'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+        if (filter_var($settings['dynamic_images'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $source = DynamicTagRegistry::parseGallerySource((string) ($settings['images_source'] ?? ''));
+            $galleries = is_array($tagContext[DynamicTagRegistry::GALLERIES_KEY] ?? null) ? $tagContext[DynamicTagRegistry::GALLERIES_KEY] : [];
+            $ids = $source !== null && is_array($galleries[$source] ?? null) ? array_values(array_filter($galleries[$source], 'is_int')) : [];
+
+            $settings['images'] = AppearanceMediaResolver::withPrimed($ids, static function () use ($ids, $locale): array {
+                $images = [];
+                foreach ($ids as $id) {
+                    $resolved = AppearanceMediaResolver::resolve($id, $locale);
+                    if ($resolved['url'] !== '') {
+                        $images[] = ['image' => $resolved['url'], 'alt' => (string) ($resolved['alt'] ?? '')];
+                    }
+                }
+
+                return $images;
+            });
+            $settings['images_resolved'] = true;
+        }
+
+        return self::withGalleryDefaultImage($settings);
+    }
+
+    /**
+     * If the gallery has no usable images, use `default_image` (already expanded / tag-resolved to a URL).
+     *
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private static function withGalleryDefaultImage(array $settings): array
+    {
+        $images = [];
+        foreach (is_array($settings['images'] ?? null) ? $settings['images'] : [] as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $url = trim((string) ($row['image'] ?? $row['url'] ?? ''));
+            if ($url === '' || str_contains($url, '{{')) {
+                continue;
+            }
+            $images[] = [
+                'image' => $url,
+                'alt' => (string) ($row['alt'] ?? $row['image_alt'] ?? ''),
+            ];
+        }
+        if ($images !== []) {
+            $settings['images'] = $images;
+
             return $settings;
         }
 
-        $source = DynamicTagRegistry::parseGallerySource((string) ($settings['images_source'] ?? ''));
-        $galleries = is_array($tagContext[DynamicTagRegistry::GALLERIES_KEY] ?? null) ? $tagContext[DynamicTagRegistry::GALLERIES_KEY] : [];
-        $ids = $source !== null && is_array($galleries[$source] ?? null) ? array_values(array_filter($galleries[$source], 'is_int')) : [];
+        $default = trim((string) ($settings['default_image'] ?? ''));
+        if ($default === '' || str_contains($default, '{{')) {
+            $settings['images'] = [];
 
-        $settings['images'] = AppearanceMediaResolver::withPrimed($ids, static function () use ($ids, $locale): array {
-            $images = [];
-            foreach ($ids as $id) {
-                $resolved = AppearanceMediaResolver::resolve($id, $locale);
-                if ($resolved['url'] !== '') {
-                    $images[] = ['image' => $resolved['url'], 'alt' => (string) ($resolved['alt'] ?? '')];
-                }
-            }
+            return $settings;
+        }
 
-            return $images;
-        });
-        $settings['images_resolved'] = true;
+        $settings['images'] = [[
+            'image' => $default,
+            'alt' => (string) ($settings['default_image_alt'] ?? ''),
+        ]];
 
         return $settings;
     }

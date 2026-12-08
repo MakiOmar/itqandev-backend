@@ -418,6 +418,7 @@ final class WidgetRegistry
                     'images' => [],
                     'dynamic_images' => false,
                     'images_source' => '',
+                    'default_image' => null,
                 ],
                 'settings_fields' => [
                     ['key' => 'dynamic_images', 'type' => 'boolean', 'label' => 'Dynamic images (from the current item)', 'translatable' => false],
@@ -440,6 +441,13 @@ final class WidgetRegistry
                             ['key' => 'image', 'type' => 'media', 'label' => 'Image', 'accept' => 'image/*'],
                             ['key' => 'alt', 'type' => 'text', 'label' => 'Alt'],
                         ],
+                    ],
+                    [
+                        'key' => 'default_image',
+                        'type' => 'media',
+                        'label' => 'Default image (when empty)',
+                        'accept' => 'image/*',
+                        'translatable' => false,
                     ],
                 ],
             ],
