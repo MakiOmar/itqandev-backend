@@ -84,7 +84,7 @@ class DatabaseBackupTest extends TestCase
         $this->assertSame($create, $list[0]['filename']);
 
         $this->withHeaders($this->bearerHeaders($admin))
-            ->get('/api/v1/system/backups/'.$create)
+            ->get('/api/v1/system/backups/'.$create.'/download')
             ->assertOk();
 
         config(['cors.allowed_origins' => ['https://itqandev.com']]);
@@ -95,7 +95,7 @@ class DatabaseBackupTest extends TestCase
             'Access-Control-Request-Method' => 'GET',
             'Access-Control-Request-Headers' => 'accept,x-requested-with',
         ])
-            ->options('/api/v1/system/backups/'.$create)
+            ->options('/api/v1/system/backups/'.$create.'/download')
             ->assertNoContent()
             ->assertHeader('Access-Control-Allow-Origin', 'https://itqandev.com')
             ->assertHeader('Access-Control-Allow-Credentials', 'true');
@@ -109,7 +109,7 @@ class DatabaseBackupTest extends TestCase
         $this->withHeaders(array_merge($this->bearerHeaders($admin), [
             'Origin' => 'https://itqandev.com',
         ]))
-            ->get('/api/v1/system/backups/'.$create)
+            ->get('/api/v1/system/backups/'.$create.'/download')
             ->assertOk()
             ->assertHeader('Access-Control-Allow-Origin', 'https://itqandev.com')
             ->assertHeader('Access-Control-Allow-Credentials', 'true');
@@ -117,12 +117,12 @@ class DatabaseBackupTest extends TestCase
         $this->withHeaders(array_merge($this->bearerHeaders($admin), [
             'Origin' => 'https://evil.example',
         ]))
-            ->get('/api/v1/system/backups/'.$create)
+            ->get('/api/v1/system/backups/'.$create.'/download')
             ->assertOk()
             ->assertHeaderMissing('Access-Control-Allow-Origin');
 
         $this->withHeaders($this->bearerHeaders($admin))
-            ->deleteJson('/api/v1/system/backups/'.$create)
+            ->deleteJson('/api/v1/system/backups/'.$create.'/file')
             ->assertOk();
 
         $this->assertFalse(File::exists($this->backupDir.DIRECTORY_SEPARATOR.$create));

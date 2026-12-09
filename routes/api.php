@@ -78,7 +78,8 @@ Route::options('/v1/media/{media}/download', function (\Illuminate\Http\Request 
     return $resp;
 })->where('media', '[0-9]+');
 
-Route::options('/v1/system/backups/{filename}', function (\Illuminate\Http\Request $request, string $filename) {
+// Path must not end in ".sql" — Hostinger's edge returns 403 for that pattern.
+Route::options('/v1/system/backups/{filename}/download', function (\Illuminate\Http\Request $request, string $filename) {
     unset($filename);
     $resp = response('', 204);
     CorsAllowedOrigin::applyDownloadCors($request->headers->get('origin'), $resp);
@@ -291,9 +292,10 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::post('system/backups', [\App\Http\Controllers\Api\DatabaseBackupController::class, 'store'])->middleware('throttle:bulk');
         Route::post('system/backups/restore', [\App\Http\Controllers\Api\DatabaseBackupController::class, 'restore'])
             ->middleware(['large.uploads', 'throttle:bulk']);
-        Route::get('system/backups/{filename}', [\App\Http\Controllers\Api\DatabaseBackupController::class, 'download'])
+        // Suffix keeps the URL from ending in ".sql" (blocked by Hostinger WAF).
+        Route::get('system/backups/{filename}/download', [\App\Http\Controllers\Api\DatabaseBackupController::class, 'download'])
             ->where('filename', '[A-Za-z0-9][A-Za-z0-9._-]{0,180}\\.sql');
-        Route::delete('system/backups/{filename}', [\App\Http\Controllers\Api\DatabaseBackupController::class, 'destroy'])
+        Route::delete('system/backups/{filename}/file', [\App\Http\Controllers\Api\DatabaseBackupController::class, 'destroy'])
             ->where('filename', '[A-Za-z0-9][A-Za-z0-9._-]{0,180}\\.sql');
 
         Route::get('system/search-replace/tables', [\App\Http\Controllers\Api\SearchReplaceController::class, 'tables']);
