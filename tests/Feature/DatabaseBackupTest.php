@@ -89,6 +89,23 @@ class DatabaseBackupTest extends TestCase
 
         config(['cors.allowed_origins' => ['https://itqandev.com']]);
 
+        // Browser credentialed fetch sends OPTIONS first; auth must not strip CORS.
+        $preflight = $this->withHeaders([
+            'Origin' => 'https://itqandev.com',
+            'Access-Control-Request-Method' => 'GET',
+            'Access-Control-Request-Headers' => 'accept,x-requested-with',
+        ])
+            ->options('/api/v1/system/backups/'.$create)
+            ->assertNoContent()
+            ->assertHeader('Access-Control-Allow-Origin', 'https://itqandev.com')
+            ->assertHeader('Access-Control-Allow-Credentials', 'true');
+
+        // HandleCors may rewrite Allow-Methods to the requested method only.
+        $this->assertStringContainsString(
+            'GET',
+            (string) $preflight->headers->get('Access-Control-Allow-Methods'),
+        );
+
         $this->withHeaders(array_merge($this->bearerHeaders($admin), [
             'Origin' => 'https://itqandev.com',
         ]))

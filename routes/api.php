@@ -69,23 +69,22 @@ Route::prefix('public')->middleware('throttle:api')->group(function () {
         ->where('slug', '[a-z0-9_-]{1,100}');
 });
 
-// Public preflight for media download (avoid auth blocking OPTIONS)
+// Public preflight for credentialed downloads (auth must not block OPTIONS).
 Route::options('/v1/media/{media}/download', function (\Illuminate\Http\Request $request, $media) {
-    $origin = $request->headers->get('origin');
+    unset($media);
     $resp = response('', 204);
-    if ($origin && CorsAllowedOrigin::isAllowed($origin)) {
-        $resp->headers->set('Access-Control-Allow-Origin', $origin);
-        $resp->headers->set('Access-Control-Allow-Credentials', 'true');
-        $resp->headers->set('Access-Control-Allow-Headers', 'authorization, content-type, accept, origin, x-requested-with, range');
-        $resp->headers->set('Access-Control-Allow-Methods', 'GET, OPTIONS');
-        $resp->headers->set('Access-Control-Expose-Headers', 'Content-Disposition');
-        $resp->headers->set('Cross-Origin-Resource-Policy', 'cross-origin');
-        $resp->headers->set('Access-Control-Max-Age', (string) (int) config('cors.max_age', 0));
-        $resp->headers->set('Vary', 'Origin');
-    }
+    CorsAllowedOrigin::applyDownloadCors($request->headers->get('origin'), $resp);
 
     return $resp;
 })->where('media', '[0-9]+');
+
+Route::options('/v1/system/backups/{filename}', function (\Illuminate\Http\Request $request, string $filename) {
+    unset($filename);
+    $resp = response('', 204);
+    CorsAllowedOrigin::applyDownloadCors($request->headers->get('origin'), $resp);
+
+    return $resp;
+})->where('filename', '[A-Za-z0-9][A-Za-z0-9._-]{0,180}\\.sql');
 
 Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
     Route::get('/me', [MeController::class, 'show']);
