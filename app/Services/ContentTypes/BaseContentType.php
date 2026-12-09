@@ -42,7 +42,12 @@ abstract class BaseContentType implements ContentTypeDefinition
 
     public function publishedQuery(): Builder
     {
-        return $this->modelClass()::query()->where('status', 'published');
+        $query = $this->modelClass()::query();
+        if (method_exists($this->modelClass(), 'scopePubliclyVisible')) {
+            return $query->publiclyVisible();
+        }
+
+        return $query->where('status', 'published');
     }
 
     public function publicUrl(Model $record): string

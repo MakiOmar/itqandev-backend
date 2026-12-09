@@ -12,8 +12,9 @@ final class HomepageBuilderService
 
     /**
      * Default sections for Appearance homepage builder (works/portfolio uses CMS page builder).
+     * Always band-wrapped so virgin installs match the page layout document shape.
      *
-     * @return array{sections: list<array<string, mixed>>}
+     * @return array{document_version: int, sections: list<array<string, mixed>>}
      */
     public function defaultDocument(): array
     {
@@ -37,7 +38,7 @@ final class HomepageBuilderService
             ];
         }
 
-        return ['sections' => $sections];
+        return $this->normalizeDocument(['sections' => $sections]);
     }
 
     /**

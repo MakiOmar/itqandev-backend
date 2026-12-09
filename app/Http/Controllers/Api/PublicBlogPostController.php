@@ -77,7 +77,7 @@ class PublicBlogPostController extends Controller
     {
         $query = BlogPost::query()
             ->with(self::EAGER_LOADS)
-            ->where('status', 'published')
+            ->publiclyVisible()
             ->orderByDesc('published_at')
             ->orderByDesc('id');
 
@@ -101,7 +101,7 @@ class PublicBlogPostController extends Controller
         $post = BlogPost::query()
             ->with(self::EAGER_LOADS)
             ->where('slug', $slug)
-            ->where('status', 'published')
+            ->publiclyVisible()
             ->first();
 
         if (! $post instanceof BlogPost) {

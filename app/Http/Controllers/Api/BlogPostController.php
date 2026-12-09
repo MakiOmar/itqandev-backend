@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\ExportsImportsTranslatableContent;
 use App\Http\Controllers\Api\Concerns\PreparesUniqueContentSlug;
 use App\Http\Controllers\Controller;
 use App\Models\BlogPost;
+use App\Services\Appearance\BuilderRevisionService;
 use App\Services\Appearance\PageLayoutDocument;
 use App\Support\CacheKey;
 use App\Support\ContentExportEnvelope;
@@ -180,6 +181,11 @@ class BlogPostController extends Controller
         }
 
         if (array_key_exists('sections', $data)) {
+            $priorSections = is_array($blogPost->sections) ? $blogPost->sections : [];
+            BuilderRevisionService::snapshot($blogPost, [
+                'document_version' => PageLayoutDocument::DOCUMENT_VERSION,
+                'sections' => $priorSections,
+            ]);
             $data['sections'] = PageLayoutDocument::normalizeSectionsForPages($data['sections'] ?? []);
         }
 

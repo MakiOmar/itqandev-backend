@@ -39,6 +39,11 @@ if ($backupEvent !== null) {
         ->appendOutputTo(storage_path('logs/database-backup-schedule.log'));
 }
 
+Schedule::command('content:release-scheduled')
+    ->everyMinute()
+    ->name('content-release-scheduled')
+    ->withoutOverlapping();
+
 Schedule::command('forms:purge-submissions')
     ->dailyAt('03:20')
     ->name('forms-purge-submissions')

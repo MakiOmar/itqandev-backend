@@ -4,16 +4,32 @@ namespace App\Models;
 
 use App\Casts\JsonWithAppMediaUrls;
 use App\Concerns\RefreshesCache;
+use App\Models\Concerns\HasPublicPublishSchedule;
+use App\Support\CacheKey;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Facades\Cache;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 
 class BlogPost extends Model implements HasMedia
 {
-    use HasFactory, InteractsWithMedia, RefreshesCache;
+    use HasFactory, HasPublicPublishSchedule, InteractsWithMedia, RefreshesCache;
+
+    public const PUBLIC_CACHE_VERSION_KEY = 'blog_posts:cache_version';
+
+    public static function publicCacheVersion(): int
+    {
+        return (int) Cache::get(self::PUBLIC_CACHE_VERSION_KEY, 1);
+    }
+
+    public static function bumpPublicCacheVersion(): void
+    {
+        CacheKey::incrementVersion(self::PUBLIC_CACHE_VERSION_KEY);
+        CacheKey::bump(self::class);
+    }
 
     protected static function booted(): void
     {

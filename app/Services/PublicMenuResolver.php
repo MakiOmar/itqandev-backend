@@ -122,9 +122,9 @@ final class PublicMenuResolver
         if ($idsByType[MenuItem::TYPE_BLOG_POST] !== []) {
             $out[MenuItem::TYPE_BLOG_POST] = self::indexById(
                 BlogPost::query()
-                    ->select(['id', 'title', 'slug', 'content_locale'])
+                    ->select(['id', 'title', 'slug', 'content_locale', 'status', 'published_at'])
                     ->with('translations')
-                    ->where('status', 'published')
+                    ->publiclyVisible()
                     ->whereIn('id', array_unique($idsByType[MenuItem::TYPE_BLOG_POST]))
                     ->get()
                     ->each(fn (BlogPost $p) => TranslatableContentPresenter::applyBlogPost($p, $locale))
@@ -168,9 +168,9 @@ final class PublicMenuResolver
         if ($idsByType[MenuItem::TYPE_PAGE] !== []) {
             $out[MenuItem::TYPE_PAGE] = self::indexById(
                 Page::query()
-                    ->select(['id', 'title', 'slug', 'content_locale', 'status', 'parent_id'])
+                    ->select(['id', 'title', 'slug', 'content_locale', 'status', 'published_at', 'parent_id'])
                     ->with('translations')
-                    ->where('status', Page::STATUS_PUBLISHED)
+                    ->publiclyVisible()
                     ->whereIn('id', array_unique($idsByType[MenuItem::TYPE_PAGE]))
                     ->get()
                     ->each(function (Page $p) use ($locale) {

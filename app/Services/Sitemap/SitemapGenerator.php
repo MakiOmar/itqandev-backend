@@ -173,7 +173,7 @@ final class SitemapGenerator
             $id = StaticHomepage::pageOnFrontId();
             if ($id !== null && Schema::hasTable('pages')) {
                 $page = Page::query()->find($id);
-                if ($page instanceof Page && $page->status === Page::STATUS_PUBLISHED) {
+                if ($page instanceof Page && $page->isPubliclyVisible()) {
                     $lastmod = $page->updated_at;
                 }
             }

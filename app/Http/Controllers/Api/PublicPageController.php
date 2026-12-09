@@ -32,7 +32,7 @@ class PublicPageController extends Controller
             $query = Page::query()
                 ->select(['id', 'title', 'subtitle', 'slug', 'excerpt', 'content_locale', 'status', 'published_at', 'updated_at', 'parent_id', 'exclude_from_search'])
                 ->with('translations')
-                ->where('status', Page::STATUS_PUBLISHED)
+                ->publiclyVisible()
                 ->where('exclude_from_search', false)
                 ->orderByDesc('published_at')
                 ->orderBy('id');
@@ -87,7 +87,7 @@ class PublicPageController extends Controller
                     'parent.translations',
                 ])
                 ->where('slug', $slug)
-                ->where('status', Page::STATUS_PUBLISHED)
+                ->publiclyVisible()
                 ->first();
 
             if ($page === null) {

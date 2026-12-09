@@ -68,8 +68,8 @@ final class PageHierarchy
     {
         return self::indexById(
             Page::query()
-                ->select(['id', 'slug', 'parent_id'])
-                ->where('status', Page::STATUS_PUBLISHED)
+                ->select(['id', 'slug', 'parent_id', 'status', 'published_at'])
+                ->publiclyVisible()
                 ->get()
         );
     }
@@ -90,11 +90,11 @@ final class PageHierarchy
             $parent = $next !== false
                 ? $next
                 : Page::query()
-                    ->select(['id', 'slug', 'parent_id', 'status'])
+                    ->select(['id', 'slug', 'parent_id', 'status', 'published_at'])
                     ->whereKey($parentId)
                     ->first();
             $next = false;
-            if (! $parent instanceof Page || $parent->status !== Page::STATUS_PUBLISHED) {
+            if (! $parent instanceof Page || ! $parent->isPubliclyVisible()) {
                 break;
             }
             $byId[$parentId] = $parent;

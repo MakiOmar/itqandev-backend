@@ -250,6 +250,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
         Route::middleware('feature.module:blog')->group(function () {
             Route::get('blog-posts/export', [\App\Http\Controllers\Api\BlogPostController::class, 'export']);
             Route::post('blog-posts/import', [\App\Http\Controllers\Api\BlogPostController::class, 'import'])->middleware('throttle:bulk');
+            Route::get('blog-posts/{blogPost}/revisions', [\App\Http\Controllers\Api\BuilderRevisionController::class, 'indexBlogPost']);
+            Route::post('blog-posts/{blogPost}/revisions/{revisionId}/restore', [\App\Http\Controllers\Api\BuilderRevisionController::class, 'restoreBlogPost']);
             Route::apiResource('blog-posts', \App\Http\Controllers\Api\BlogPostController::class);
         });
 
@@ -257,6 +259,8 @@ Route::middleware(['auth:sanctum', 'active.user'])->group(function () {
             Route::get('pages/export', [\App\Http\Controllers\Api\PageController::class, 'export']);
             Route::post('pages/import', [\App\Http\Controllers\Api\PageController::class, 'import'])->middleware('throttle:bulk');
             Route::post('pages/bulk-delete', [\App\Http\Controllers\Api\PageController::class, 'bulkDelete'])->middleware('throttle:bulk');
+            Route::get('pages/{page}/revisions', [\App\Http\Controllers\Api\BuilderRevisionController::class, 'indexPage']);
+            Route::post('pages/{page}/revisions/{revisionId}/restore', [\App\Http\Controllers\Api\BuilderRevisionController::class, 'restorePage']);
             Route::apiResource('pages', \App\Http\Controllers\Api\PageController::class);
         });
 

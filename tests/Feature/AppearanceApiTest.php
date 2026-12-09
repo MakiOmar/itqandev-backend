@@ -84,7 +84,9 @@ class AppearanceApiTest extends TestCase
         $this->withHeaders($this->bearerHeaders($admin))
             ->putJson('/api/appearance/homepage', $payload)
             ->assertOk()
-            ->assertJsonPath('data.sections.0.settings.headline', 'Hello builder');
+            ->assertJsonPath('data.sections.0.type', 'layout')
+            ->assertJsonPath('data.sections.0.rows.0.columns.0.blocks.0.type', 'hero')
+            ->assertJsonPath('data.sections.0.rows.0.columns.0.blocks.0.settings.headline', 'Hello builder');
     }
 
     public function test_admin_can_get_and_put_footer(): void
@@ -154,7 +156,9 @@ class AppearanceApiTest extends TestCase
 
         $this->getJson('/api/public/shell')
             ->assertOk()
-            ->assertJsonPath('data.homepage_sections.0.type', 'hero')
+            ->assertJsonPath('data.homepage_sections.0.type', 'layout')
+            ->assertJsonPath('data.homepage_sections.0.rows.0.columns.0.blocks.0.type', 'hero')
+            ->assertJsonPath('data.homepage_sections.1.rows.0.columns.0.blocks.0.type', 'cta')
             ->assertJsonStructure([
                 'data' => [
                     'header' => ['sections'],

@@ -74,7 +74,7 @@ final class StaticHomepage
             return Page::query()
                 ->select(['id', 'slug'])
                 ->whereKey($id)
-                ->where('status', Page::STATUS_PUBLISHED)
+                ->publiclyVisible()
                 ->first();
         });
     }

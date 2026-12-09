@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\BlogPost;
 use App\Models\BuilderGlobal;
 use App\Models\ChromeLayout;
 use App\Models\Form;
@@ -10,6 +11,7 @@ use App\Models\Page;
 use App\Services\Appearance\BuilderRevisionService;
 use App\Services\Appearance\ChromeLayoutService;
 use App\Services\Appearance\GlobalWidgetService;
+use App\Services\Appearance\PageLayoutDocument;
 use App\Services\Forms\FormLayoutDocument;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -117,32 +119,80 @@ class BuilderRevisionController extends Controller
         ]);
     }
 
-    public function indexPage(int $id): JsonResponse
+    public function indexPage(Page $page): JsonResponse
     {
-        $this->authorize('manageSettings');
+        $this->authorize('update', $page);
 
         return response()->json([
             'success' => true,
-            'data' => BuilderRevisionService::list($this->findPage($id)),
+            'data' => BuilderRevisionService::list($page),
         ]);
     }
 
-    public function restorePage(int $id, int $revisionId): JsonResponse
+    public function restorePage(Page $page, int $revisionId): JsonResponse
     {
-        $this->authorize('manageSettings');
-        $page = $this->findPage($id);
+        $this->authorize('update', $page);
         $revision = BuilderRevisionService::find($page, $revisionId);
         if ($revision === null) {
             abort(404, 'Revision not found.');
         }
+
+        $prior = is_array($page->sections) ? $page->sections : [];
+        BuilderRevisionService::snapshot($page, [
+            'document_version' => PageLayoutDocument::DOCUMENT_VERSION,
+            'sections' => $prior,
+        ]);
+
         $doc = is_array($revision->document) ? $revision->document : [];
-        if (isset($doc['layout'])) {
-            $page->layout = $doc['layout'];
-            $page->save();
-        }
+        $sections = $doc['sections'] ?? $doc['layout'] ?? [];
+        $page->sections = PageLayoutDocument::normalizeSectionsForPages(is_array($sections) ? $sections : []);
+        $page->save();
 
         return response()->json([
             'success' => true,
+            'data' => [
+                'id' => $page->id,
+                'sections' => $page->sections,
+            ],
+            'message' => 'Revision restored.',
+        ]);
+    }
+
+    public function indexBlogPost(BlogPost $blogPost): JsonResponse
+    {
+        $this->authorize('update', $blogPost);
+
+        return response()->json([
+            'success' => true,
+            'data' => BuilderRevisionService::list($blogPost),
+        ]);
+    }
+
+    public function restoreBlogPost(BlogPost $blogPost, int $revisionId): JsonResponse
+    {
+        $this->authorize('update', $blogPost);
+        $revision = BuilderRevisionService::find($blogPost, $revisionId);
+        if ($revision === null) {
+            abort(404, 'Revision not found.');
+        }
+
+        $prior = is_array($blogPost->sections) ? $blogPost->sections : [];
+        BuilderRevisionService::snapshot($blogPost, [
+            'document_version' => PageLayoutDocument::DOCUMENT_VERSION,
+            'sections' => $prior,
+        ]);
+
+        $doc = is_array($revision->document) ? $revision->document : [];
+        $sections = $doc['sections'] ?? $doc['layout'] ?? [];
+        $blogPost->sections = PageLayoutDocument::normalizeSectionsForPages(is_array($sections) ? $sections : []);
+        $blogPost->save();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'id' => $blogPost->id,
+                'sections' => $blogPost->sections,
+            ],
             'message' => 'Revision restored.',
         ]);
     }
@@ -182,13 +232,4 @@ class BuilderRevisionController extends Controller
         return $form;
     }
 
-    private function findPage(int $id): Page
-    {
-        $page = Page::query()->find($id);
-        if ($page === null) {
-            abort(404, 'Page not found.');
-        }
-
-        return $page;
-    }
 }

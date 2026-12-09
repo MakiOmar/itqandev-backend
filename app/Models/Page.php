@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\JsonWithAppMediaUrls;
 use App\Concerns\InvalidatesCache;
 use App\Concerns\RefreshesCache;
+use App\Models\Concerns\HasPublicPublishSchedule;
 use App\Support\CacheKey;
 use App\Support\StaticHomepage;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
 
 class Page extends Model
 {
-    use HasFactory, InvalidatesCache, RefreshesCache;
+    use HasFactory, HasPublicPublishSchedule, InvalidatesCache, RefreshesCache;
 
     public const STATUS_DRAFT = 'draft';
 

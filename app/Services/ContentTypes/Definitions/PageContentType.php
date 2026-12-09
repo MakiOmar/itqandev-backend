@@ -40,7 +40,7 @@ final class PageContentType extends BaseContentType
 
     public function publishedQuery(): Builder
     {
-        return Page::query()->where('status', Page::STATUS_PUBLISHED);
+        return Page::query()->publiclyVisible();
     }
 
     public function publicPathPrefixes(): array
@@ -83,7 +83,7 @@ final class PageContentType extends BaseContentType
                 url: fn (Page $p) => $this->publicUrl($p),
                 localize: static fn (Page $p, string $locale) => TranslatableContentPresenter::applyPage($p, $locale),
                 with: ['translations'],
-                filter: static fn (Page $p) => $p->status === Page::STATUS_PUBLISHED,
+                filter: static fn (Page $p) => $p->isPubliclyVisible(),
             ),
         ];
     }

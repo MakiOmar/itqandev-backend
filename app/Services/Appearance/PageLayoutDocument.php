@@ -7,8 +7,8 @@ use App\Support\SiteLanguages;
 use Illuminate\Support\Str;
 
 /**
- * CMS Pages layout documents: band → row → columns → leaf blocks.
- * Homepage Appearance stays flat via {@see ContentSectionDocument}.
+ * CMS Pages / Appearance homepage layout documents: band → row → columns → leaf blocks.
+ * Legacy flat homepage rows are wrapped via {@see normalizeLegacyFlat()}.
  */
 final class PageLayoutDocument
 {

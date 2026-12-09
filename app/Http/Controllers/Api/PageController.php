@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\ExportsImportsTranslatableContent;
 use App\Http\Controllers\Api\Concerns\PreparesUniqueContentSlug;
 use App\Http\Controllers\Controller;
 use App\Models\Page;
+use App\Services\Appearance\BuilderRevisionService;
 use App\Services\Appearance\PageLayoutDocument;
 use App\Support\CacheKey;
 use App\Support\CmsPublicPaths;
@@ -172,6 +173,11 @@ class PageController extends Controller
             $data['content_locale'] = SiteLanguages::normalizeContentLocale($data['content_locale'] ?? null);
         }
         if (array_key_exists('sections', $data)) {
+            $priorSections = is_array($page->sections) ? $page->sections : [];
+            BuilderRevisionService::snapshot($page, [
+                'document_version' => PageLayoutDocument::DOCUMENT_VERSION,
+                'sections' => $priorSections,
+            ]);
             $data['sections'] = PageLayoutDocument::normalizeSectionsForPages($data['sections']);
         }
         if (($data['status'] ?? $page->status) === Page::STATUS_PUBLISHED
