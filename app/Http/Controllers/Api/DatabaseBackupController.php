@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\System\DatabaseBackupService;
+use App\Support\CorsAllowedOrigin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -59,7 +60,6 @@ class DatabaseBackupController extends Controller
     public function download(Request $request, string $filename): BinaryFileResponse|JsonResponse
     {
         $this->authorize('manageSystemCache');
-        unset($request);
 
         try {
             $path = $this->backups->absolutePath($filename);
@@ -67,9 +67,15 @@ class DatabaseBackupController extends Controller
             return response()->json(['message' => $e->getMessage()], 404);
         }
 
-        return response()->download($path, $filename, [
+        $response = response()->download($path, $filename, [
             'Content-Type' => 'application/sql',
         ]);
+
+        // HandleCors does not always attach to BinaryFileResponse, so a credentialed
+        // fetch from the admin origin fails in the browser with a network error.
+        CorsAllowedOrigin::applyDownloadCors($request->headers->get('origin'), $response);
+
+        return $response;
     }
 
     public function destroy(Request $request, string $filename): JsonResponse

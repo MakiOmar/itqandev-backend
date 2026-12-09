@@ -87,6 +87,23 @@ class DatabaseBackupTest extends TestCase
             ->get('/api/v1/system/backups/'.$create)
             ->assertOk();
 
+        config(['cors.allowed_origins' => ['https://itqandev.com']]);
+
+        $this->withHeaders(array_merge($this->bearerHeaders($admin), [
+            'Origin' => 'https://itqandev.com',
+        ]))
+            ->get('/api/v1/system/backups/'.$create)
+            ->assertOk()
+            ->assertHeader('Access-Control-Allow-Origin', 'https://itqandev.com')
+            ->assertHeader('Access-Control-Allow-Credentials', 'true');
+
+        $this->withHeaders(array_merge($this->bearerHeaders($admin), [
+            'Origin' => 'https://evil.example',
+        ]))
+            ->get('/api/v1/system/backups/'.$create)
+            ->assertOk()
+            ->assertHeaderMissing('Access-Control-Allow-Origin');
+
         $this->withHeaders($this->bearerHeaders($admin))
             ->deleteJson('/api/v1/system/backups/'.$create)
             ->assertOk();
