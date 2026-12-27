@@ -3,14 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ExportsImportsTranslatableContent;
-use App\Http\Controllers\Api\Concerns\PreparesUniqueContentSlug;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreBlogPostRequest;
+use App\Http\Requests\UpdateBlogPostRequest;
+use App\Http\Resources\MediaResource;
+use App\Models\AppMedia;
 use App\Models\BlogPost;
 use App\Services\Appearance\BuilderRevisionService;
 use App\Services\Appearance\PageLayoutDocument;
+use App\Services\MediaService;
 use App\Support\CacheKey;
 use App\Support\ContentExportEnvelope;
 use App\Services\HtmlSanitizerService;
+use App\Support\MediaPresentation;
 use App\Support\SiteLanguages;
 use App\Support\TranslatableContentPresenter;
 use Illuminate\Http\Request;
@@ -19,7 +24,6 @@ use Illuminate\Support\Facades\Cache;
 class BlogPostController extends Controller
 {
     use ExportsImportsTranslatableContent;
-    use PreparesUniqueContentSlug;
 
     protected function exportImportEntity(): string
     {
@@ -86,33 +90,13 @@ class BlogPostController extends Controller
         return response()->json($payload);
     }
 
-    public function store(Request $request)
+    public function store(StoreBlogPostRequest $request)
     {
-        $this->authorize('create', BlogPost::class);
-
-        $this->mergeUniqueContentSlug($request, BlogPost::class, 'title');
-
-        $data = $request->validate([
-            'title' => ['required', 'string', 'max:255'],
-            'slug' => ['required', 'string', 'max:255', 'unique:blog_posts,slug'],
-            'excerpt' => ['nullable', 'string', 'max:1024'],
-            'content' => ['nullable', 'string'],
-            'sections' => ['nullable', 'array'],
-            'status' => ['required', 'string', 'in:draft,published,archived'],
-            'featured' => ['boolean'],
-            'published_at' => ['nullable', 'date'],
-            'content_locale' => ['nullable', 'string', 'max:16'],
-            'translations' => ['nullable', 'array'],
-            'translations.*.locale' => ['required', 'string', 'max:16'],
-            'translations.*.title' => ['nullable', 'string', 'max:255'],
-            'translations.*.excerpt' => ['nullable', 'string', 'max:1024'],
-            'translations.*.content' => ['nullable', 'string'],
-            'header_layout_id' => ['nullable', 'integer'],
-            'footer_layout_id' => ['nullable', 'integer'],
-        ]);
+        $data = $request->blogPostData();
 
         $translations = $data['translations'] ?? null;
-        unset($data['translations']);
+        $featuredImageId = $data['featured_image_id'] ?? null;
+        unset($data['translations'], $data['featured_image_id']);
         $data = app(\App\Services\Appearance\ChromeLayoutService::class)->applyAssignmentFields($data);
 
         $data['content_locale'] = SiteLanguages::normalizeContentLocale($data['content_locale'] ?? null);
@@ -125,6 +109,10 @@ class BlogPostController extends Controller
             $data['excerpt'] = $this->sanitizer->stripAll((string) $data['excerpt']);
         }
 
+        if ($data['status'] === 'published' && empty($data['published_at'])) {
+            $data['published_at'] = now();
+        }
+
         $data['author_id'] = $request->user()->id;
 
         $post = BlogPost::create($data);
@@ -133,47 +121,32 @@ class BlogPostController extends Controller
             $this->syncBlogPostTranslations($post, $translations);
         }
 
+        if ($featuredImageId !== null) {
+            $this->syncFeaturedImage($post, (int) $featuredImageId);
+        }
+
         $post->load('author:id,name,email,display_name', 'translations');
 
-        return response()->json($post, 201);
+        return response()->json($this->withFeaturedImage($post, $request), 201);
     }
 
-    public function show(BlogPost $blogPost)
+    public function show(Request $request, BlogPost $blogPost)
     {
         $this->authorize('view', $blogPost);
 
         $blogPost->load('author:id,name,email,display_name', 'seoMetas', 'translations');
 
-        return response()->json($blogPost);
+        return response()->json($this->withFeaturedImage($blogPost, $request));
     }
 
-    public function update(Request $request, BlogPost $blogPost)
+    public function update(UpdateBlogPostRequest $request, BlogPost $blogPost)
     {
-        $this->authorize('update', $blogPost);
-
-        $this->mergeUniqueContentSlug($request, BlogPost::class, 'title', (int) $blogPost->id, true);
-
-        $data = $request->validate([
-            'title' => ['sometimes', 'required', 'string', 'max:255'],
-            'slug' => ['sometimes', 'required', 'string', 'max:255', \Illuminate\Validation\Rule::unique('blog_posts')->ignore($blogPost->id)],
-            'excerpt' => ['nullable', 'string', 'max:1024'],
-            'content' => ['nullable', 'string'],
-            'sections' => ['nullable', 'array'],
-            'status' => ['sometimes', 'required', 'string', 'in:draft,published,archived'],
-            'featured' => ['boolean'],
-            'published_at' => ['nullable', 'date'],
-            'content_locale' => ['nullable', 'string', 'max:16'],
-            'translations' => ['nullable', 'array'],
-            'translations.*.locale' => ['required', 'string', 'max:16'],
-            'translations.*.title' => ['nullable', 'string', 'max:255'],
-            'translations.*.excerpt' => ['nullable', 'string', 'max:1024'],
-            'translations.*.content' => ['nullable', 'string'],
-            'header_layout_id' => ['nullable', 'integer'],
-            'footer_layout_id' => ['nullable', 'integer'],
-        ]);
+        $data = $request->blogPostData();
 
         $translations = $data['translations'] ?? null;
-        unset($data['translations']);
+        $hasFeaturedImage = array_key_exists('featured_image_id', $data);
+        $featuredImageId = $data['featured_image_id'] ?? null;
+        unset($data['translations'], $data['featured_image_id']);
         $data = app(\App\Services\Appearance\ChromeLayoutService::class)->applyAssignmentFields($data);
 
         if (array_key_exists('content_locale', $data)) {
@@ -196,13 +169,58 @@ class BlogPostController extends Controller
             $data['excerpt'] = $this->sanitizer->stripAll((string) $data['excerpt']);
         }
 
+        $status = $data['status'] ?? $blogPost->status;
+        $publishedAt = array_key_exists('published_at', $data) ? $data['published_at'] : $blogPost->published_at;
+        // Legacy published rows without a date keep it until the editor publishes or clears the date.
+        if ($status === 'published' && empty($publishedAt)
+            && ($blogPost->status !== 'published' || array_key_exists('published_at', $data))) {
+            $data['published_at'] = now();
+        }
+
         $blogPost->update($data);
 
         if (is_array($translations)) {
             $this->syncBlogPostTranslations($blogPost, $translations);
         }
 
-        return response()->json($blogPost->load(['author:id,name,email,display_name', 'translations', 'seoMetas']));
+        if ($hasFeaturedImage) {
+            $this->syncFeaturedImage($blogPost, $featuredImageId !== null ? (int) $featuredImageId : null);
+        }
+
+        $blogPost->load(['author:id,name,email,display_name', 'translations', 'seoMetas']);
+
+        return response()->json($this->withFeaturedImage($blogPost, $request));
+    }
+
+    private function syncFeaturedImage(BlogPost $post, ?int $mediaId): void
+    {
+        $mediaService = app(MediaService::class);
+
+        if ($mediaId === null) {
+            $current = MediaPresentation::first($post, 'featured_image');
+            if ($current) {
+                $mediaService->deleteMedia($current);
+            }
+            $post->unsetRelation('media');
+
+            return;
+        }
+
+        $mediaService->copyToCollection(AppMedia::query()->findOrFail($mediaId), $post, 'featured_image', 'featured_image_id');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function withFeaturedImage(BlogPost $post, Request $request): array
+    {
+        $media = MediaPresentation::first($post, 'featured_image');
+        $post->unsetRelation('media');
+
+        return [
+            ...$post->toArray(),
+            'featured_image' => $media ? (new MediaResource($media))->resolve($request) : null,
+        ];
     }
 
     public function destroy(BlogPost $blogPost)

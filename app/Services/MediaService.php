@@ -4,8 +4,12 @@ namespace App\Services;
 
 use App\Models\MediaFolder;
 use App\Models\MediaTag;
+use App\Models\MediaTranslation;
 use App\Models\MediaUsage;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
+use Spatie\MediaLibrary\HasMedia;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -349,6 +353,61 @@ class MediaService
                 'collection_name' => $collectionName,
             ]
         );
+    }
+
+    /**
+     * Replace the owner's first item in `$collection` with a copy of an existing media item,
+     * keeping its alt text, description, dimensions and framing.
+     */
+    public function copyToCollection(Media $source, Model&HasMedia $owner, string $collection, string $errorKey = 'media_id'): Media
+    {
+        $existing = $owner->getFirstMedia($collection);
+        if ($existing instanceof Media && $existing->id === $source->id) {
+            return $existing;
+        }
+
+        $disk = Storage::disk($source->disk);
+        $sourcePath = $source->getPathRelativeToRoot();
+        if (! $disk->exists($sourcePath)) {
+            throw ValidationException::withMessages([$errorKey => 'Source media file not found']);
+        }
+
+        $props = is_array($source->custom_properties) ? $source->custom_properties : [];
+        $copiedProps = array_intersect_key($props, array_flip(['width', 'height', 'focal', 'crop']));
+
+        $copy = $owner
+            ->addMediaFromStream($disk->readStream($sourcePath))
+            ->usingName($source->name ?: $source->file_name)
+            ->usingFileName($source->file_name)
+            ->withCustomProperties($copiedProps)
+            ->toMediaCollection($collection);
+
+        if ($existing instanceof Media && Media::query()->whereKey($existing->id)->exists()) {
+            $this->deleteMedia($existing);
+        }
+
+        $copy->forceFill([
+            'alt_text' => $source->alt_text,
+            'description' => $source->description,
+        ])->save();
+
+        foreach ($source->translations()->get() as $row) {
+            MediaTranslation::query()->create([
+                'media_id' => $copy->id,
+                'locale' => $row->locale,
+                'alt_text' => $row->alt_text,
+                'description' => $row->description,
+            ]);
+        }
+
+        if (! empty($props['derivatives']) || isset($copiedProps['focal']) || isset($copiedProps['crop'])) {
+            app(MediaFramingService::class)->regenerateDerivatives($copy);
+        }
+
+        $this->trackUsage($source, $owner, $collection);
+        $owner->unsetRelation('media');
+
+        return $copy->fresh() ?? $copy;
     }
 
     /**

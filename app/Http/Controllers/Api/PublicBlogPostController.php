@@ -78,7 +78,7 @@ class PublicBlogPostController extends Controller
         $query = BlogPost::query()
             ->with(self::EAGER_LOADS)
             ->publiclyVisible()
-            ->orderByDesc('published_at')
+            ->orderByRaw('COALESCE(blog_posts.published_at, blog_posts.created_at) DESC')
             ->orderByDesc('id');
 
         TranslatableContentPresenter::scopeQueryForPresentationLocale($query, $present, self::CONTENT_FIELDS);

@@ -26,7 +26,6 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use App\Models\AppMedia as Media;
@@ -230,94 +229,14 @@ class MediaController extends Controller
 
         $sourceMedia = Media::findOrFail($data['media_id']);
 
-        // Check if media already exists in this collection for this model
-        // For single-file collections (hero, video), delete existing media before attaching new one
-        // IMPORTANT: Use getMedia($collection) which filters by model_id and model_type
-        $existingMedia = $model->getMedia($collection)->first();
-        
-        // Additional safety: Query database directly to ensure media belongs to this model
-        if ($existingMedia) {
-            $directQuery = Media::where('model_type', get_class($model))
-                ->where('model_id', $model->id)
-                ->where('collection_name', $collection)
-                ->first();
-            
-            // Only proceed if direct query confirms ownership
-            if (!$directQuery || $directQuery->id !== $existingMedia->id) {
-                $existingMedia = null; // Don't delete if ownership doesn't match
-            }
-        }
-        
-        // Double-check that the media actually belongs to this model
-        if ($existingMedia && $existingMedia->model_id == $model->id && $existingMedia->model_type == get_class($model)) {
-            $existingMedia->delete();
-            
-            // Refresh model to clear any cached relationships
-            $model->refresh();
-        }
-
-        // Get the file path from the source media
-        $sourcePath = $sourceMedia->getPath();
-        
-        // Get the disk instance using Storage facade
-        $disk = Storage::disk($sourceMedia->disk);
-        $relativePath = $sourceMedia->getPath();
-        
-        // Try to get the file content directly from disk (most reliable method)
         try {
-            if ($disk->exists($relativePath)) {
-                // Get file content from disk
-                $fileContent = $disk->get($relativePath);
-                $tempPath = sys_get_temp_dir() . '/' . uniqid() . '_' . $sourceMedia->file_name;
-                
-                if (file_put_contents($tempPath, $fileContent) !== false) {
-                    $newMedia = $model
-                        ->addMedia($tempPath)
-                        ->usingName($sourceMedia->name ?? $sourceMedia->file_name)
-                        ->toMediaCollection($collection);
-                    
-                    // Refresh model relationships to clear any caching
-                    $model->refresh();
-                    $model->load('media');
-                    
-                    // Clean up temp file
-                    @unlink($tempPath);
-                } else {
-                    throw ValidationException::withMessages(['media_id' => 'Failed to create temporary file']);
-                }
-            } elseif ($sourcePath && file_exists($sourcePath)) {
-                // Fallback: try direct file path copy
-                $tempPath = sys_get_temp_dir() . '/' . uniqid() . '_' . $sourceMedia->file_name;
-                if (copy($sourcePath, $tempPath)) {
-                    $newMedia = $model
-                        ->addMedia($tempPath)
-                        ->usingName($sourceMedia->name ?? $sourceMedia->file_name)
-                        ->toMediaCollection($collection);
-                    
-                    // Refresh model relationships to clear any caching
-                    $model->refresh();
-                    $model->load('media');
-                    
-                    @unlink($tempPath);
-                } else {
-                    throw ValidationException::withMessages(['media_id' => 'Failed to copy source media file']);
-                }
-            } else {
-                throw ValidationException::withMessages(['media_id' => 'Source media file not found']);
-            }
+            $newMedia = $this->mediaService->copyToCollection($sourceMedia, $model, $collection);
         } catch (ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
-            throw ValidationException::withMessages(['media_id' => 'Failed to attach media: ' . $e->getMessage()]);
+            report($e);
+            throw ValidationException::withMessages(['media_id' => 'Failed to attach media']);
         }
-
-        // Track usage of the original media
-        $this->mediaService->trackUsage($sourceMedia, $model, $collection);
-
-        // Refresh model to ensure relationships are up to date
-        $model->refresh();
-        $model->load('media');
-        $model->unsetRelation('media');
 
         return (new MediaResource($newMedia))->response()->setStatusCode(201);
     }
